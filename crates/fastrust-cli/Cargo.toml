@@ -7,7 +7,7 @@ repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 readme = "README.md"
-description = "Local development server with automatic rebuilds for FastRust"
+description = "Develop with automatic rebuilds or run a FastRust release server"
 
 [[bin]]
 name = "fastrust"

@@ -70,3 +70,11 @@ The JSON contract still works. Multipart, WebSockets, streaming JSON Lines and
 extra model types are separate framework features. The watcher is a separate
 binary. See [the measured starter workload](performance.md) for a local
 artifact size and throughput comparison.
+
+## Workers and scaling
+
+A Tokio multithread runtime schedules async tasks inside one process. It is
+not a Uvicorn worker manager. Size concurrency to your CPU budget and your
+database connection pool, then scale replicas for independent processes.
+Use readiness and graceful drain when rolling out a new binary. At an HTTPS
+ingress, trust forwarding metadata only from proxies you control.

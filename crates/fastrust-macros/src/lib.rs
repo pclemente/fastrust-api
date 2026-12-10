@@ -1,6 +1,6 @@
 //! Attribute macros re-exported by `fastrust`.
 //!
-//! An endpoint attribute turns a free-standing async handler into a zero-argument
+//! An endpoint attribute turns a free-standing handler into a zero-argument
 //! route constructor. The function's extractor and response types describe its
 //! OpenAPI operation. The first paragraph of the doc comment becomes the summary;
 //! subsequent paragraphs become its description.
@@ -17,6 +17,7 @@ use syn::{
 struct Options {
     path: LitStr,
     tags: Vec<LitStr>,
+    dependencies: Vec<Type>,
     status: Option<LitInt>,
     summary: Option<LitStr>,
     description: Option<LitStr>,
@@ -46,6 +47,7 @@ impl Parse for Options {
         let mut opts = Self {
             path,
             tags: Vec::new(),
+            dependencies: Vec::new(),
             status: None,
             summary: None,
             description: None,
@@ -87,12 +89,19 @@ impl Parse for Options {
                         .into_iter()
                         .collect();
                 }
+                "dependencies" => {
+                    let contents;
+                    bracketed!(contents in input);
+                    opts.dependencies = Punctuated::<Type, Token![,]>::parse_terminated(&contents)?
+                        .into_iter()
+                        .collect();
+                }
                 "status" => {
                     let status: LitInt = input.parse()?;
-                    if !(200..=299).contains(&status.base10_parse::<u16>()?) {
+                    if !(200..=399).contains(&status.base10_parse::<u16>()?) {
                         return Err(Error::new(
                             status.span(),
-                            "status must be a successful HTTP status (200..=299)",
+                            "primary status must be 2xx or 3xx (200..=399)",
                         ));
                     }
                     opts.status = Some(status);
@@ -134,7 +143,7 @@ impl Parse for Options {
                 _ => {
                     return Err(Error::new(
                         key.span(),
-                        "unknown route option; expected tags, status, summary, description, operation_id, response, responses, deprecated, or include_in_schema",
+                        "unknown route option; expected tags, dependencies, status, summary, description, operation_id, response, responses, deprecated, or include_in_schema",
                     ));
                 }
             }
@@ -196,10 +205,11 @@ impl<'ast> Visit<'ast> for Opaque {
 
 fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<TokenStream2> {
     let sig = &handler.sig;
-    if sig.asyncness.is_none() || sig.unsafety.is_some() || sig.abi.is_some() {
+    let blocking = sig.asyncness.is_none();
+    if sig.constness.is_some() || sig.unsafety.is_some() || sig.abi.is_some() {
         return Err(Error::new_spanned(
             sig.fn_token,
-            "a route handler must be a safe async Rust function",
+            "a route handler must be a non-const, safe Rust function",
         ));
     }
     if !sig.generics.params.is_empty() || sig.generics.where_clause.is_some() {
@@ -245,9 +255,14 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
     });
     handler.attrs.retain(|a| !a.path().is_ident("deprecated"));
     let path = opts.path;
-    let operation_id = opts
-        .operation_id
-        .unwrap_or_else(|| LitStr::new(&route_name.unraw().to_string(), route_name.span()));
+    let new_operation = if let Some(id) = opts.operation_id {
+        quote! { ::fastrust::Operation::new(#id) }
+    } else {
+        let name = LitStr::new(&route_name.unraw().to_string(), route_name.span());
+        quote! { ::fastrust::Operation::inferred(#name) }
+    };
+    let dependencies = opts.dependencies;
+    let blocking_error = blocking.then(|| quote! { __op.response::<::std::string::String>(500); });
     let summary = opts
         .summary
         .or(doc_summary)
@@ -305,28 +320,35 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
         .iter()
         .map(|(code, ty)| quote! { __op.response::<#ty>(#code); });
     let status_doc = status.map(|v| quote! { __op.status(#v); });
+    let into_response = if blocking {
+        quote! { ::fastrust::__private::run_sync(move || #handler_name(#(#arg_names),*)).await }
+    } else {
+        quote! { ::fastrust::axum::response::IntoResponse::into_response(#handler_name(#(#arg_names),*).await) }
+    };
     let callable = if let Some(code) = status {
-        let empty_body = matches!(code, 204 | 205).then(|| {
+        let empty_body = matches!(code, 204 | 205 | 304).then(|| {
             quote! {
-                *__response.body_mut() = ::fastrust::axum::body::Body::empty();
-                __response.headers_mut().remove(::fastrust::http::header::CONTENT_LENGTH);
-                __response.headers_mut().remove(::fastrust::http::header::CONTENT_TYPE);
-                __response.headers_mut().remove(::fastrust::http::header::TRANSFER_ENCODING);
+                if __response.status().as_u16() == #code {
+                    *__response.body_mut() = ::fastrust::axum::body::Body::empty();
+                    __response.headers_mut().remove(::fastrust::http::header::CONTENT_LENGTH);
+                    __response.headers_mut().remove(::fastrust::http::header::CONTENT_TYPE);
+                    __response.headers_mut().remove(::fastrust::http::header::TRANSFER_ENCODING);
+                }
             }
         });
         quote! {
             |#(#arg_names: #arg_types),*| async move {
-                let mut __response = ::fastrust::axum::response::IntoResponse::into_response(
-                    #handler_name(#(#arg_names),*).await
-                );
+                let mut __response = #into_response;
                 if __response.status().is_success() {
                     *__response.status_mut() = ::fastrust::http::StatusCode::from_u16(#code)
-                        .expect("validated success status");
-                    #empty_body
+                        .expect("validated primary status");
                 }
+                #empty_body
                 __response
             }
         }
+    } else if blocking {
+        quote! { |#(#arg_names: #arg_types),*| async move { #into_response } }
     } else {
         quote! { #handler_name }
     };
@@ -337,10 +359,11 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
         #(#factory_attrs)*
         #visibility fn #route_name() -> ::fastrust::Route {
             #handler
-            let mut __op = ::fastrust::Operation::new(#operation_id);
+            let mut __op = #new_operation;
             #(#inputs)*
             #response
             #status_doc
+            #blocking_error
             #(#extra_responses)*
             #summary
             #description
@@ -351,7 +374,7 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
                 #path,
                 ::fastrust::axum::routing::#axum_method(#callable),
                 __op,
-            ).include_in_schema(#include_in_schema)
+            ).include_in_schema(#include_in_schema) #(.dependency::<#dependencies>())*
         }
     })
 }
@@ -392,7 +415,7 @@ mod tests {
             (r#""/users/:id""#, "'{id}'"),
             (r#""/*rest""#, "catch-all"),
             (r#""/items", tags = [], tags = ["items"]"#, "duplicate"),
-            (r#""/items", status = 401"#, "successful HTTP status"),
+            (r#""/items", status = 401"#, "2xx or 3xx"),
             (
                 r#""/items", responses = [(404, ()), (404, ())]"#,
                 "duplicate response status",
@@ -429,6 +452,19 @@ mod tests {
     }
 
     #[test]
+    fn dependencies_accept_nested_types_in_order() {
+        let opts: Options =
+            parse_quote!("/private", dependencies = [Header<Context>, crate::Tenant,]);
+        let names: Vec<_> = opts
+            .dependencies
+            .iter()
+            .map(|ty| quote!(#ty).to_string())
+            .collect();
+        assert_eq!(names, ["Header < Context >", "crate :: Tenant"]);
+        assert!(parse_str::<Options>(r#""/private", dependencies = [42]"#).is_err());
+    }
+
+    #[test]
     fn recognizes_opaque_types_inside_result() {
         let ty: Type = parse_quote!(Result<impl IntoResponse, ApiError>);
         let mut opaque = Opaque(false);
@@ -440,7 +476,7 @@ mod tests {
     fn bad_handler_signatures_point_at_the_handler() {
         for f in [
             parse_quote!(
-                fn sync_handler() {}
+                const fn const_handler() {}
             ),
             parse_quote!(
                 async fn generic<T>() {}

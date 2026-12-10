@@ -81,19 +81,22 @@ async fn nested_model_rules_and_field_types_report_paths_without_echoing_values(
         err["detail"][1]["loc"],
         json!(["body", "items", 0, "quantity"])
     );
+    assert_eq!(err["detail"][0]["ctx"], json!({"min_length":2}));
+    assert_eq!(err["detail"][1]["ctx"], json!({"le":10}));
 
     for (input, field, typ) in [
         (r#"{"items":[{"name":"ok"}]}"#, "quantity", "missing"),
         (
             r#"{"items":[{"name":"ok","quantity":"private-value"}]}"#,
             "quantity",
-            "value_error",
+            "int_type",
         ),
     ] {
         let (status, err) = request(app.clone(), body_req("/", "application/json", input)).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err["detail"][0]["loc"], json!(["body", "items", 0, field]));
         assert_eq!(err["detail"][0]["type"], typ);
+        assert!(err["detail"][0].get("ctx").is_none());
         assert!(!err.to_string().contains("private-value"));
     }
 }
@@ -360,6 +363,18 @@ async fn security_schemes_and_field_constraints_match_the_http_contract() {
         .route(scoped())
         .route(schema_order());
     let doc = api.openapi();
+    let named = &doc["components"]["schemas"]["Output.Issue"];
+    let inline = &doc["paths"]["/order"]["post"]["responses"]["422"]["content"]["application/json"]
+        ["schema"]["properties"]["detail"]["items"];
+    for issue in [named, inline] {
+        assert_eq!(issue["properties"]["ctx"]["type"], "object");
+        assert!(
+            !issue["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("ctx"))
+        );
+    }
     let schemes = &doc["components"]["securitySchemes"];
     assert_eq!(
         schemes["Accounts"]["flows"]["authorizationCode"]["scopes"]["orders:read"],
@@ -406,12 +421,7 @@ async fn security_schemes_and_field_constraints_match_the_http_contract() {
         (StatusCode::OK, json!(true))
     );
     let res = app.oneshot(get_req("/legacy")).await.unwrap();
-    assert!(
-        res.headers()["www-authenticate"]
-            .to_str()
-            .unwrap()
-            .starts_with("Basic ")
-    );
+    assert_eq!(res.headers()["www-authenticate"], "Basic");
 }
 
 #[fastrust::get("/broken")]

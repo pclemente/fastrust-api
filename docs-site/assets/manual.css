@@ -1,0 +1,5 @@
+:root{--md-primary-fg-color:#1c302f;--md-accent-fg-color:#157359}
+[data-md-color-scheme=default]{--md-typeset-a-color:#19634e;--md-default-fg-color:#202926}
+[data-md-color-scheme=slate]{--md-typeset-a-color:#8ed5b4;--md-accent-fg-color:#a1dfc5}
+.md-typeset h1,.md-typeset h2{letter-spacing:-.035em}.md-typeset h1{font-weight:650;color:var(--md-default-fg-color)}
+.md-header__topic{font-weight:650}.md-typeset pre>code{border-radius:.3rem}.md-typeset .admonition{font-size:.74rem}

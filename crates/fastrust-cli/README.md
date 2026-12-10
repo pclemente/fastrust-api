@@ -1,10 +1,25 @@
-# FastRust development command
+# FastRust CLI
 
-Run `fastrust dev --package <cargo-package> --bin <binary>` from a Cargo
-workspace. It builds the binary, starts it, and watches the workspace. Successful
-builds replace the server. On a compiler error the last working process stays
-available. Pass server arguments after `--`. Ctrl+C stops the watcher and server.
+From a Cargo application with one binary:
 
-For the [FastRust starter](https://github.com/pclemente/fastrust-api), run
-`cargo dev` from the checkout. The watcher is a development dependency and is
-not part of the production web server.
+```sh
+fastrust dev        # Build in debug mode; rebuild and restart after edits.
+fastrust run        # Build in release mode and run once.
+```
+
+`dev` watches Rust, manifest, SQL and common web asset files in the workspace. A replacement starts only after a successful build. On a compiler error the last working server stays available. Ctrl+C stops the watcher and its server.
+
+`run` delegates to `cargo run --release` without a watcher. It preserves the server's exit code. On Unix, the release server replaces the launcher and receives signals directly. In a deployment image, you can ship the compiled server on its own; the web framework does not depend on this CLI.
+
+## Which binary runs?
+
+From inside a workspace member, the CLI selects that package. From a workspace root, it uses Cargo's `workspace.default-members`. A single binary is selected automatically; Cargo's `package.default-run` chooses among multiple binaries in one package. If multiple applications still match, the command lists the candidates and exits without building one.
+
+You can supply either selector or both. Everything after `--` is passed to the server as an argument, including flags:
+
+```sh
+fastrust dev --package catalog --bin api
+fastrust run --package catalog --bin api -- --config ./local.toml
+```
+
+The [FastRust API repository](https://github.com/pclemente/fastrust-api) has several runnable examples. Run `cargo dev` at that repository's root to watch its starter service.

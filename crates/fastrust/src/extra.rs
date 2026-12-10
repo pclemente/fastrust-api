@@ -1,4 +1,5 @@
 //! Shared request dependencies, HTTP errors and streaming responses.
+pub use crate::background::{BackgroundTasks, background_task_scope};
 use crate::{ApiInput, ApiOutput, OperationDoc, Schemas};
 use axum::{
     body::{Body, Bytes},
@@ -46,6 +47,7 @@ where
     }
 }
 impl<T: ApiInput> ApiInput for Depends<T> {
+    const USES_BACKGROUND_TASKS: bool = T::USES_BACKGROUND_TASKS;
     fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas) {
         T::describe_input(name, op, schemas)
     }
@@ -54,9 +56,9 @@ impl<T: ApiInput> ApiInput for Depends<T> {
 /// A status and a public message, serialized as `{"detail":"..."}`.
 /// Log internal diagnostics separately.
 #[derive(Debug, Clone)]
-pub struct HttpError {
+pub struct HttpError<T = String> {
     pub status: StatusCode,
-    pub detail: String,
+    pub detail: T,
 }
 impl HttpError {
     pub fn new(status: StatusCode, detail: impl Into<String>) -> Self {
@@ -66,17 +68,36 @@ impl HttpError {
         }
     }
 }
-impl IntoResponse for HttpError {
+impl<T> HttpError<T> {
+    /// Preserve a structured JSON detail such as a public domain error.
+    pub fn with_detail(status: StatusCode, detail: T) -> Self {
+        Self { status, detail }
+    }
+
+    /// Attach response headers (for example Retry-After) to this error.
+    pub fn with_headers(self, headers: axum::http::HeaderMap) -> (axum::http::HeaderMap, Self) {
+        (headers, self)
+    }
+}
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct ErrorBody<T> {
+    detail: T,
+}
+impl<T: serde::Serialize> IntoResponse for HttpError<T> {
     fn into_response(self) -> Response {
         (
             self.status,
-            axum::Json(serde_json::json!({"detail": self.detail})),
+            axum::Json(ErrorBody {
+                detail: self.detail,
+            }),
         )
             .into_response()
     }
 }
-impl ApiOutput for HttpError {
-    fn describe_output(_: &mut OperationDoc, _: &mut Schemas) {}
+impl<T: schemars::JsonSchema> ApiOutput for HttpError<T> {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
+        op.json_response::<ErrorBody<T>>(schemas);
+    }
 }
 
 /// Run a short task after the HTTP body has been consumed by the server.

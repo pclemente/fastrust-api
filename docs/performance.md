@@ -4,6 +4,8 @@ These two handlers from the starter fit in memory and have no downstream calls. 
 
 ## A local sample, December 10, 2026
 
+These measurements are for [v0.1.0](https://github.com/pclemente/fastrust-api/releases/tag/v0.1.0). Rerun the script for another release or workload.
+
 Apple M1 Pro (8 cores, 16 GiB), macOS 27.2.1. Rust 1.95.0; Python 3.12.12; FastAPI 0.167.0, Pydantic 2.14.4 and Uvicorn 0.56.0; Go 1.26.5. Each row shows the median of three trials. The range spans the lowest and highest throughput measured for that row.
 
 | Endpoint | Server | Requests/s | Range, requests/s | p50 (ms) | p95 (ms) |

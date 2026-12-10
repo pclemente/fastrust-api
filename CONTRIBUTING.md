@@ -13,3 +13,19 @@ The framework lives in `crates/fastrust`. Endpoint syntax lives in
 `crates/fastrust-macros`. The development server lives in `crates/fastrust-cli`.
 Applications in `examples/` consume the same public API as a downstream crate.
 See [AGENTS.md](AGENTS.md) for Rust conventions and pre-commit checks.
+
+To edit the developer manual, update the Markdown in `docs/`. Tutorial examples
+are checked against their compiled Rust sources; use
+`python3 scripts/guide-snippets.py --write` after editing the source. Build locally
+with Python 3.12 and Rust on your PATH:
+
+```sh
+python3 -m venv /tmp/fastrust-manual
+/tmp/fastrust-manual/bin/pip install -r docs-site/requirements.txt
+/tmp/fastrust-manual/bin/python scripts/build-site.py _site
+/tmp/fastrust-manual/bin/python scripts/test-manual.py _site --serve 8080
+```
+
+Open `http://127.0.0.1:8080/fastrust-api/guide/`. The published site includes the searchable
+manual, Rust API reference, sample HTTP reference and downloadable contract.
+[Verification guide](docs/verification.md).

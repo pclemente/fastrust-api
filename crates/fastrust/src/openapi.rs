@@ -1,5 +1,4 @@
 //! Types contributed by extractors and response types to the OpenAPI document.
-use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
 use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
@@ -7,6 +6,10 @@ use serde_json::{Map, Value, json};
 
 /// Describe the part of a request consumed by an axum extractor.
 pub trait ApiInput {
+    /// Set this for a dependency that reads [`crate::BackgroundTasks`]
+    /// internally. Other endpoints need no queue or task middleware.
+    const USES_BACKGROUND_TASKS: bool = false;
+
     fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas);
 }
 
@@ -123,6 +126,12 @@ impl Schemas {
         qualify(self.input.subschema_for::<T>().into(), "Input")
     }
 
+    /// Expand the top-level input model inline; nested references are registered
+    /// and qualified in this document. Useful for form and parameter models.
+    pub fn inline_input<T: JsonSchema>(&mut self) -> Value {
+        qualify(T::json_schema(&mut self.input).into(), "Input")
+    }
+
     /// Register a serialized type and return its OpenAPI schema or reference.
     pub fn output<T: JsonSchema>(&mut self) -> Value {
         qualify(self.output.subschema_for::<T>().into(), "Output")
@@ -143,17 +152,19 @@ impl Schemas {
 }
 
 type DescribeInput = fn(&str, &mut OperationDoc, &mut Schemas);
-type DescribeOutput = fn(&mut OperationDoc, &mut Schemas);
+pub(crate) type DescribeOutput = fn(&mut OperationDoc, &mut Schemas);
 
 /// Metadata recorded by an endpoint macro. Schemas are evaluated at startup,
 /// against one registry shared by all routes.
 #[derive(Clone)]
 pub struct Operation {
     pub(crate) id: String,
+    pub(crate) inferred_id: bool,
+    pub(crate) background_tasks: bool,
     inputs: Vec<(String, DescribeInput)>,
     output: Option<DescribeOutput>,
     additional: Vec<(u16, DescribeOutput)>,
-    status: u16,
+    status: Option<u16>,
     summary: Option<String>,
     description: Option<String>,
     tags: Vec<String>,
@@ -164,10 +175,12 @@ impl Operation {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            inferred_id: false,
+            background_tasks: false,
             inputs: Vec::new(),
             output: None,
             additional: Vec::new(),
-            status: 200,
+            status: None,
             summary: None,
             description: None,
             tags: Vec::new(),
@@ -175,7 +188,16 @@ impl Operation {
         }
     }
 
+    /// Construct metadata with a default operation ID derived from a function
+    /// name. The app resolves collisions when distinct operations share a name.
+    pub fn inferred(id: impl Into<String>) -> Self {
+        let mut operation = Self::new(id);
+        operation.inferred_id = true;
+        operation
+    }
+
     pub fn input<T: ApiInput>(&mut self, name: &str) {
+        self.background_tasks |= T::USES_BACKGROUND_TASKS;
         self.inputs.push((name.into(), T::describe_input));
     }
 
@@ -184,19 +206,27 @@ impl Operation {
     }
 
     pub fn opaque_output(&mut self) {
-        self.output = None;
+        self.output = Some(|op, _| op.primary = Primary::Dynamic);
     }
 
     pub fn response<T: ApiOutput>(&mut self, status: u16) {
         self.additional.push((status, T::describe_output));
     }
 
+    pub(crate) fn inherit_responses(&mut self, common: &[(u16, DescribeOutput)]) {
+        for &(code, describe) in common {
+            if !self.additional.iter().any(|(status, _)| *status == code) {
+                self.additional.push((code, describe));
+            }
+        }
+    }
+
     pub fn status(&mut self, status: u16) {
         assert!(
-            (200..300).contains(&status),
-            "expected a 2xx success status"
+            (200..400).contains(&status),
+            "expected a 2xx or 3xx primary status"
         );
-        self.status = status;
+        self.status = Some(status);
     }
 
     pub fn summary(&mut self, value: impl Into<String>) {
@@ -218,8 +248,17 @@ impl Operation {
         self.deprecated = value;
     }
 
-    pub(crate) fn render(&self, path: &str, registry: &mut Schemas) -> Value {
+    pub(crate) fn render(
+        &self,
+        path: &str,
+        registry: &mut Schemas,
+        dependencies: impl Iterator<Item = DescribeInput>,
+        validation_schema: Option<fn(&mut Schemas) -> Value>,
+    ) -> Value {
         let mut op = OperationDoc::new(path);
+        for describe in dependencies {
+            describe("dependency", &mut op, registry);
+        }
         for (name, describe) in &self.inputs {
             describe(name, &mut op, registry);
         }
@@ -227,6 +266,16 @@ impl Operation {
             describe(&mut op, registry);
         }
 
+        if op.has_validation_error
+            && let Some(schema) = validation_schema
+        {
+            op.response(
+                422,
+                "Validation error",
+                "application/json",
+                schema(registry),
+            );
+        }
         // An opaque extractor can still read a path capture. OpenAPI requires
         // every capture to have a corresponding required path parameter.
         for name in captures(path) {
@@ -238,12 +287,29 @@ impl Operation {
                 op.parameter("path", name, true, json!({"type": "string"}));
             }
         }
-        let success = op
-            .success_response
-            .take()
-            .unwrap_or_else(|| bare_response(self.status));
-        op.responses
-            .insert(self.status.to_string(), for_status(success, self.status));
+        let primary = self.status.map_or(op.primary, Primary::Exact);
+        let (key, response) = match primary {
+            Primary::Exact(code) => (
+                code.to_string(),
+                for_status(
+                    op.success_response
+                        .take()
+                        .unwrap_or_else(|| bare_response(code)),
+                    code,
+                ),
+            ),
+            Primary::RedirectRange => (
+                "3XX".into(),
+                op.success_response.take().expect("redirect documentation"),
+            ),
+            Primary::Dynamic => (
+                "default".into(),
+                op.success_response
+                    .take()
+                    .unwrap_or_else(|| json!({"description":"Application-defined response"})),
+            ),
+        };
+        op.responses.insert(key, response);
         for (status, describe) in &self.additional {
             let mut extra = OperationDoc::new(path);
             describe(&mut extra, registry);
@@ -273,16 +339,10 @@ impl Operation {
             doc["requestBody"] = body;
         }
         if !op.security.is_empty() {
-            let required_only: Map<String, Value> = op
-                .security
-                .iter()
-                .filter(|(name, _)| !op.optional_security.contains(*name))
-                .map(|(name, value)| (name.clone(), value.clone()))
-                .collect();
-            doc["security"] = if op.optional_security.is_empty() {
+            doc["security"] = if op.security == op.required_security {
                 json!([op.security])
             } else {
-                json!([op.security, required_only])
+                json!([op.security, op.required_security])
             };
         }
         doc
@@ -290,8 +350,15 @@ impl Operation {
 }
 
 fn captures(path: &str) -> impl Iterator<Item = &str> {
-    path.split('/')
-        .filter_map(|s| s.strip_prefix('{')?.strip_suffix('}'))
+    path.split('/').filter_map(|segment| {
+        // matchit permits a static prefix before a capture ("/job-{id}").
+        // Doubled braces denote a literal brace, not a second parameter.
+        if segment.ends_with("}}") {
+            return None;
+        }
+        let (_, name) = segment.strip_suffix('}')?.rsplit_once('{')?;
+        Some(name)
+    })
 }
 
 fn bare_response(status: u16) -> Value {
@@ -312,15 +379,25 @@ fn for_status(mut response: Value, status: u16) -> Value {
     response
 }
 
+#[derive(Clone, Copy)]
+enum Primary {
+    Exact(u16),
+    RedirectRange,
+    Dynamic,
+}
+
 /// Builder passed to extractor and response descriptions.
 pub struct OperationDoc {
     path: String,
     parameters: Vec<Value>,
     request_body: Option<Value>,
+    primary: Primary,
     success_response: Option<Value>,
     responses: Map<String, Value>,
     security: Map<String, Value>,
-    optional_security: BTreeSet<String>,
+    required_security: Map<String, Value>,
+    optional: bool,
+    has_validation_error: bool,
 }
 
 impl OperationDoc {
@@ -329,33 +406,44 @@ impl OperationDoc {
             path: path.into(),
             parameters: Vec::new(),
             request_body: None,
+            primary: Primary::Exact(200),
             success_response: None,
             responses: Map::new(),
             security: Map::new(),
-            optional_security: BTreeSet::new(),
+            required_security: Map::new(),
+            optional: false,
+            has_validation_error: false,
         }
     }
 
     /// Add a request body with a schema for the given content type.
     pub fn body(&mut self, required: bool, media_type: &str, schema: Value) {
-        self.request_body =
-            Some(json!({"required": required, "content": {media_type: {"schema": schema}}}));
+        self.request_body = Some(
+            json!({"required": required && !self.optional, "content": {media_type: {"schema": schema}}}),
+        );
     }
 
     pub fn json_body<T: JsonSchema>(&mut self, schemas: &mut Schemas) {
-        self.body(true, "application/json", schemas.input::<T>());
+        let mut schema = schemas.input::<T>();
+        if self.optional {
+            schema = json!({"anyOf": [schema, {"type": "null"}]});
+        }
+        self.body(true, "application/json", schema);
     }
 
     pub fn form_body<T: JsonSchema>(&mut self, schemas: &mut Schemas) {
-        self.body(
-            true,
-            "application/x-www-form-urlencoded",
-            schemas.input::<T>(),
-        );
+        let schema = schemas.input::<T>();
+        self.body(true, "application/x-www-form-urlencoded", schema);
+        #[cfg(feature = "multipart")]
+        if let Some(body) = &mut self.request_body {
+            body["content"]["multipart/form-data"] =
+                body["content"]["application/x-www-form-urlencoded"].clone();
+        }
     }
 
     /// Describe a single query, path, header or cookie parameter.
     pub fn parameter(&mut self, location: &str, name: &str, required: bool, schema: Value) {
+        let required = location == "path" || (required && !self.optional);
         let mut parameter =
             json!({"name": name, "in": location, "required": required, "schema": schema});
         if let Some(description) = schema.get("description") {
@@ -378,7 +466,7 @@ impl OperationDoc {
     /// Expand a typed struct into named parameters; scalar and tuple path
     /// extractors use the capture names from the actual route.
     pub fn parameters<T: JsonSchema>(&mut self, location: &str, name: &str, schemas: &mut Schemas) {
-        let schema = qualify(T::json_schema(&mut schemas.input).into(), "Input");
+        let schema = schemas.inline_input::<T>();
         if let Some(fields) = schema.get("properties").and_then(Value::as_object) {
             for (field, property) in fields {
                 let is_path = location == "path";
@@ -423,6 +511,21 @@ impl OperationDoc {
             Some(json!({"description": description, "content": {media_type: {"schema": schema}}}));
     }
 
+    /// Describe a Location response with an exact status or the OpenAPI 3XX range.
+    pub fn redirect(&mut self, status: Option<u16>) {
+        self.primary = status.map_or(Primary::RedirectRange, Primary::Exact);
+        self.success_response = Some(json!({
+            "description": "Redirect to the location in the response header",
+            "headers": {"Location":{"required":true, "schema":{"type":"string","format":"uri-reference"}}}
+        }));
+    }
+
+    /// Document an additional response without a body.
+    pub fn empty_response(&mut self, status: u16, description: &str) {
+        self.responses
+            .insert(status.to_string(), json!({"description":description}));
+    }
+
     pub fn json_response<T: JsonSchema>(&mut self, schemas: &mut Schemas) {
         self.success(
             "Successful response",
@@ -458,12 +561,13 @@ impl OperationDoc {
     }
 
     pub fn validation_error(&mut self) {
+        self.has_validation_error = true;
         self.response(422, "Validation error", "application/json", json!({
             "type": "object", "required": ["detail"],
             "properties": {"detail": {"type": "array", "items": {
                 "type": "object", "required": ["loc", "msg", "type"], "properties": {
                     "loc": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]}},
-                    "msg": {"type": "string"}, "type": {"type": "string"}
+                    "msg": {"type": "string"}, "type": {"type": "string"}, "ctx": {"type": "object"}
                 }
             }}}
         }));
@@ -485,16 +589,21 @@ impl OperationDoc {
         if let Some(previous) = schemas.security.insert(name.to_owned(), scheme.clone()) {
             assert_eq!(previous, scheme, "conflicting security scheme '{name}'");
         }
-        let required = self
-            .security
-            .entry(name)
-            .or_insert_with(|| json!([]))
-            .as_array_mut()
-            .expect("scope list");
-        for scope in scopes {
-            if !required.iter().any(|existing| existing == *scope) {
-                required.push(json!(scope));
+        let add = |requirements: &mut Map<String, Value>| {
+            let needed = requirements
+                .entry(name)
+                .or_insert_with(|| json!([]))
+                .as_array_mut()
+                .expect("scope list");
+            for scope in scopes {
+                if !needed.iter().any(|existing| existing == *scope) {
+                    needed.push(json!(scope));
+                }
             }
+        };
+        add(&mut self.security);
+        if !self.optional {
+            add(&mut self.required_security);
         }
     }
 }
@@ -508,25 +617,12 @@ impl ApiInput for axum::extract::State<()> {
 }
 
 impl<T: ApiInput> ApiInput for Option<T> {
+    const USES_BACKGROUND_TASKS: bool = T::USES_BACKGROUND_TASKS;
     fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas) {
-        let n = op.parameters.len();
-        let has_body = op.request_body.is_some();
-        let required_before: BTreeSet<_> = op.security.keys().cloned().collect();
+        let originally_optional = op.optional;
+        op.optional = true;
         T::describe_input(name, op, schemas);
-        for p in &mut op.parameters[n..] {
-            if p["in"] != "path" {
-                p["required"] = json!(false);
-            }
-        }
-        if !has_body && let Some(body) = &mut op.request_body {
-            body["required"] = json!(false);
-        }
-        op.optional_security.extend(
-            op.security
-                .keys()
-                .filter(|name| !required_before.contains(*name))
-                .cloned(),
-        );
+        op.optional = originally_optional;
     }
 }
 
@@ -535,6 +631,7 @@ impl<T: ApiOutput, E: ApiOutput> ApiOutput for Result<T, E> {
         T::describe_output(op, schemas);
         let mut errors = OperationDoc::new(&op.path);
         E::describe_output(&mut errors, schemas);
+        op.has_validation_error |= errors.has_validation_error;
         op.responses.extend(errors.responses);
     }
 }
@@ -553,12 +650,25 @@ macro_rules! opaque_output {
     )+};
 }
 
-opaque_output!(
-    (),
-    StatusCode,
-    axum::response::Response,
-    std::convert::Infallible
-);
+opaque_output!((), std::convert::Infallible);
+
+impl ApiOutput for StatusCode {
+    fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
+        op.primary = Primary::Dynamic;
+    }
+}
+
+impl ApiOutput for axum::response::Response {
+    fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
+        op.primary = Primary::Dynamic;
+    }
+}
+
+impl ApiOutput for axum::response::Redirect {
+    fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
+        op.redirect(None);
+    }
+}
 
 impl ApiOutput for String {
     fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
@@ -595,6 +705,7 @@ impl ApiOutput for bytes::Bytes {
 impl<T: ApiOutput> ApiOutput for (StatusCode, T) {
     fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
         T::describe_output(op, schemas);
+        op.primary = Primary::Dynamic;
     }
 }
 impl<T: ApiOutput> ApiOutput for (http::HeaderMap, T) {

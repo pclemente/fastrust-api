@@ -6,6 +6,7 @@ use axum::{
     routing::get,
 };
 use bytes::Bytes;
+use serde_json::{Map, Value};
 
 pub(crate) const SWAGGER_ASSETS: &[&str] = &[
     "/_fastrust/swagger-init.js",
@@ -16,7 +17,7 @@ pub(crate) const SWAGGER_ASSETS: &[&str] = &[
 ];
 pub(crate) const REDOC_ASSET: &str = "/_fastrust/redoc.standalone.js";
 
-const SWAGGER_INIT: &str = r##"const config=document.getElementById("swagger-ui").dataset;SwaggerUIBundle({url:config.schema,dom_id:"#swagger-ui",deepLinking:true,oauth2RedirectUrl:new URL(config.oauth,document.baseURI).href,validatorUrl:null,queryConfigEnabled:false});"##;
+const SWAGGER_INIT: &str = r##"const config=document.getElementById("swagger-ui").dataset;const settings=JSON.parse(document.getElementById("swagger-options").textContent);SwaggerUIBundle({deepLinking:true,...settings,url:config.schema,dom_id:"#swagger-ui",oauth2RedirectUrl:new URL(config.oauth,document.baseURI).href,validatorUrl:null,queryConfigEnabled:false});"##;
 
 // Paths have been validated as static, unreserved URL characters. Build relative
 // links so an external proxy prefix need not be known to the application.
@@ -30,7 +31,14 @@ fn relative(from: &str, to: &str) -> String {
     format!("{prefix}{}", &to[1..])
 }
 
-fn swagger_page(url: &str, schema: &str) -> String {
+fn swagger_page(url: &str, schema: &str, parameters: &Map<String, Value>) -> String {
+    // This is an inert JSON script element, not executable code. Escaping the
+    // opening angle bracket prevents an option value from ending the element.
+    let options = serde_json::to_string(parameters)
+        .expect("serialize Swagger UI options")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+        .replace('&', "\\u0026");
     let assets = relative(url, "/_fastrust");
     let schema = relative(url, schema);
     format!(
@@ -38,7 +46,7 @@ fn swagger_page(url: &str, schema: &str) -> String {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>API documentation · Swagger UI</title><link rel="stylesheet" href="{assets}/swagger-ui.css"></head>
 <body><div id="swagger-ui" data-schema="{schema}" data-oauth="{assets}/oauth2-redirect.html"></div>
-<script src="{assets}/swagger-ui-bundle.js"></script><script src="{assets}/swagger-init.js"></script></body></html>"#
+<script type="application/json" id="swagger-options">{options}</script><script src="{assets}/swagger-ui-bundle.js"></script><script src="{assets}/swagger-init.js"></script></body></html>"#
     )
 }
 
@@ -81,9 +89,10 @@ pub(crate) fn attach(
     openapi: &str,
     swagger: Option<&str>,
     redoc: Option<&str>,
+    parameters: &Map<String, Value>,
 ) -> Router {
     if let Some(path) = swagger {
-        router = page(router, path, swagger_page(path, openapi))
+        router = page(router, path, swagger_page(path, openapi, parameters))
             .route(
                 "/_fastrust/swagger-init.js",
                 get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], SWAGGER_INIT) }),

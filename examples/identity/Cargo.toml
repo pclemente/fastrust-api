@@ -1,0 +1,21 @@
+[package]
+name = "fastrust-identity"
+description = "Verify JWT access tokens with an issuer's public key"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+fastrust = { workspace = true, features = ["docs-ui"] }
+serde.workspace = true
+schemars.workspace = true
+tokio.workspace = true
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+url = "2"
+
+# Signing and key generation belong only to the local demo and tests.
+[dev-dependencies]
+ed25519-dalek = { version = "3", features = ["pem"] }
+getrandom = "0.4"
+serde_json.workspace = true
+tower.workspace = true

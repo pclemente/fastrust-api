@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/media/wordmark.svg" width="100%" alt="FastRust API — The FastAPI experience, in Rust."></p>
 
-[![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [Live API reference](https://pclemente.github.io/fastrust-api/) · [Migration guide](docs/migration.md) · [Compatibility](docs/compatibility.md)
+[![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Sample HTTP API](https://pclemente.github.io/fastrust-api/reference.html) · [Migration guide](docs/migration.md) · [Compatibility](docs/compatibility.md)
 
 Write a typed Rust handler. Get request validation, an OpenAPI 3.1 contract, and
 interactive docs from the same types. Run the router as a small HTTP service in
@@ -72,7 +72,7 @@ To use the tagged GitHub release in your own crate:
 
 ```toml
 [dependencies]
-fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.1.0" }
+fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.0" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 validator = { version = "0.20", features = ["derive"] }
@@ -83,12 +83,14 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 
 | I want to… | Start here |
 | --- | --- |
+| Build my first Rust API from an empty project | [First steps](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/), from installation to a working request |
 | Move an existing FastAPI route | [Python and Rust side by side](docs/migration.md) |
 | Connect a database | [Working SQLx posts service](examples/posts), with a pool, parameterized queries, and real SQLite tests |
 | Validate a model, including partial updates | [Request and response models](docs/validation.md) |
-| Authenticate a request | [Bearer, Basic, API keys, and OAuth2 scopes](docs/security.md) |
+| Authenticate a request | [Security schemes](docs/security.md) or [verify a signed JWT and require a scope](docs/jwt.md) |
 | Stream events, handle uploads or open a WebSocket | [Transport examples and browser playground](examples/transports) |
-| Share dependencies, add middleware, or generate a client | [Beyond a single router](docs/advanced.md) |
+| Share a dependency or queue work after a response | [App, router and route dependencies](docs/scoped-dependencies.md) |
+| Use middleware, generate a client or trace a request | [Advanced guide](docs/advanced.md) and [GraphQL and OpenTelemetry](docs/observability.md) |
 | Run on Lambda or roll out to Kubernetes | [Deployment guide](docs/deployment.md) and [Linux release binaries](docs/release-artifacts.md) |
 | Evaluate speed on my own machine | [Reproducible HTTP comparison](docs/performance.md) |
 | Have an AI agent change an endpoint | [Contributor instructions](AGENTS.md) and the [checked-in OpenAPI contract](docs/openapi.json) |
@@ -97,6 +99,8 @@ The types give an AI coding agent the same feedback a maintainer gets: the
 compiler checks the handler, an HTTP test checks what a caller sees, and
 `cargo contract` shows the schema diff. If an agent changes a required field
 or a response status, the pull request has something concrete to review.
+
+The [test guide](https://pclemente.github.io/fastrust-api/guide/verification/) shows how to run the real FastAPI comparison, binary and browser checks yourself.
 
 This is an early independent framework. Read the [compatibility notes](docs/compatibility.md)
 before migrating a service that depends on Python coercion, a custom Pydantic

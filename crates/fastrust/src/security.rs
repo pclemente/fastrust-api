@@ -44,7 +44,7 @@ impl AuthError {
     /// Challenge for HTTP Basic authentication.
     pub fn basic_unauthorized() -> Self {
         Self {
-            challenge: Some(r#"Basic realm="api", charset="UTF-8""#),
+            challenge: Some("Basic"),
             ..Self::unauthorized()
         }
     }
@@ -301,6 +301,15 @@ pub trait VerifyBearer: Send + Sync + 'static {
 /// the request. Missing verifier configuration fails closed.
 pub struct Authenticated<V: VerifyBearer>(pub V::Identity);
 
+impl<V: VerifyBearer> Clone for Authenticated<V>
+where
+    V::Identity: Clone,
+{
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
 impl<S: Send + Sync, V: VerifyBearer> FromRequestParts<S> for Authenticated<V> {
     type Rejection = AuthError;
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AuthError> {
@@ -426,7 +435,10 @@ pub enum OAuthFlow {
 pub trait VerifyOAuth2: Send + Sync + 'static {
     type Identity: Send;
     const SCHEME: &'static str;
-    const FLOWS: &'static [OAuthFlow];
+    const FLOWS: &'static [OAuthFlow] = &[];
+    /// Describe this issuer as an OpenID Connect provider. Discovery and token
+    /// verification stay in the application's SDK or verifier.
+    const OPENID_CONNECT_URL: Option<&'static str> = None;
     const SCOPES: &'static [(&'static str, &'static str)];
     fn verify(
         &self,
@@ -451,6 +463,18 @@ pub struct OAuth2<V: VerifyOAuth2, R: RequiredScopes = NoScopes> {
     pub identity: V::Identity,
     marker: PhantomData<fn() -> R>,
 }
+impl<V: VerifyOAuth2, R: RequiredScopes> Clone for OAuth2<V, R>
+where
+    V::Identity: Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            identity: self.identity.clone(),
+            marker: PhantomData,
+        }
+    }
+}
+
 impl<S: Send + Sync, V: VerifyOAuth2, R: RequiredScopes> FromRequestParts<S> for OAuth2<V, R> {
     type Rejection = AuthError;
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AuthError> {
@@ -490,6 +514,20 @@ impl<V: VerifyOAuth2, R: RequiredScopes> ApiInput for OAuth2<V, R> {
             "unknown OAuth scope in '{}'",
             V::SCHEME
         );
+        if let Some(url) = V::OPENID_CONNECT_URL {
+            assert!(
+                V::FLOWS.is_empty(),
+                "choose OAuth flows or OpenID Connect discovery, not both"
+            );
+            op.security_scopes(
+                V::SCHEME,
+                json!({"type":"openIdConnect","openIdConnectUrl":url}),
+                R::SCOPES,
+                schemas,
+            );
+            AuthError::describe_output(op, schemas);
+            return;
+        }
         let mut flows = serde_json::Map::new();
         for flow in V::FLOWS {
             let (name, mut flow) = match flow {
@@ -523,5 +561,109 @@ impl<V: VerifyOAuth2, R: RequiredScopes> ApiInput for OAuth2<V, R> {
             schemas,
         );
         AuthError::describe_output(op, schemas);
+    }
+}
+
+/// Fields of an OAuth2 password grant. This parses a legacy token endpoint's
+/// form; it does not authenticate a user, issue tokens, or select a grant flow.
+/// Use [`OAuth2PasswordRequestForm`] or [`OAuth2PasswordRequestFormStrict`].
+pub struct PasswordGrant<const STRICT: bool> {
+    pub grant_type: Option<String>,
+    pub username: String,
+    pub password: String,
+    pub scopes: Vec<String>,
+    pub client_id: Option<String>,
+    pub client_secret: Option<String>,
+}
+
+/// Accepts an omitted grant_type; if provided, it must be "password".
+pub type OAuth2PasswordRequestForm = PasswordGrant<false>;
+/// Requires grant_type=password.
+pub type OAuth2PasswordRequestFormStrict = PasswordGrant<true>;
+
+impl<const STRICT: bool> fmt::Debug for PasswordGrant<STRICT> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PasswordGrant([redacted])")
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PasswordFields {
+    grant_type: Option<String>,
+    username: Option<String>,
+    password: Option<String>,
+    scope: Option<String>,
+    client_id: Option<String>,
+    client_secret: Option<String>,
+}
+
+impl<S: Send + Sync, const STRICT: bool> axum::extract::FromRequest<S> for PasswordGrant<STRICT> {
+    type Rejection = crate::RequestError;
+    async fn from_request(req: axum::extract::Request, state: &S) -> Result<Self, Self::Rejection> {
+        use crate::{Form, Issue, RequestError};
+        let Form(fields) = Form::<PasswordFields>::from_request(req, state).await?;
+        let present = |v: Option<String>| v.filter(|s| !s.is_empty());
+        let grant_type = present(fields.grant_type);
+        let username = present(fields.username);
+        let password = present(fields.password);
+        let mut detail = Vec::new();
+        for (name, missing) in [
+            ("grant_type", STRICT && grant_type.is_none()),
+            ("username", username.is_none()),
+            ("password", password.is_none()),
+        ] {
+            if missing {
+                detail.push(Issue {
+                    loc: vec!["body".into(), name.into()],
+                    kind: "missing".into(),
+                    msg: "Field required".into(),
+                    ctx: None,
+                });
+            } else if name == "grant_type" && grant_type.as_deref().is_some_and(|v| v != "password")
+            {
+                detail.push(Issue {
+                    loc: vec!["body".into(), name.into()],
+                    kind: "string_pattern_mismatch".into(),
+                    msg: "String should match pattern '^password$'".into(),
+                    ctx: Some([("pattern".to_owned(), json!("^password$"))].into()),
+                });
+            }
+        }
+        if !detail.is_empty() {
+            return Err(RequestError::issues(detail));
+        }
+        Ok(Self {
+            grant_type,
+            username: username.expect("required username"),
+            password: password.expect("required password"),
+            scopes: fields
+                .scope
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect(),
+            client_id: present(fields.client_id),
+            client_secret: present(fields.client_secret),
+        })
+    }
+}
+
+impl<const STRICT: bool> ApiInput for PasswordGrant<STRICT> {
+    fn describe_input(_: &str, op: &mut OperationDoc, schemas: &mut Schemas) {
+        let mut required = vec!["username", "password"];
+        if STRICT {
+            required.insert(0, "grant_type");
+        }
+        let schema = json!({"type":"object", "required": required, "properties": {
+            "grant_type":{"type":"string","pattern":"^password$"},
+            "username":{"type":"string"},"password":{"type":"string","format":"password"},
+            "scope":{"type":"string","default":""},
+            "client_id":{"type":["string","null"]},
+            "client_secret":{"type":["string","null"],"format":"password"}
+        }});
+        op.body(true, "application/x-www-form-urlencoded", schema);
+        op.validation_error();
+        op.json_error::<crate::RequestError>(413, "Request body too large", schemas);
+        op.json_error::<crate::RequestError>(415, "Unsupported media type", schemas);
     }
 }

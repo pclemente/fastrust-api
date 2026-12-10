@@ -4,7 +4,7 @@
 use axum::{
     extract::{
         FromRequest, FromRequestParts, RawForm, RawPathParams, Request, path::ErrorKind,
-        rejection::JsonRejection, rejection::PathRejection,
+        rejection::PathRejection,
     },
     http::{StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
@@ -12,10 +12,16 @@ use axum::{
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::{error::Error, fmt, ops::Deref};
+use std::{collections::BTreeMap, error::Error, fmt, ops::Deref};
 use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 
 use crate::{ApiInput, ApiOutput, OperationDoc, Schemas};
+#[cfg(feature = "coerce")]
+pub mod coerce;
+#[cfg(feature = "multipart")]
+mod uploads;
+#[cfg(feature = "multipart")]
+pub use uploads::{FileField, MultipartForm, MultipartModel, UploadFile};
 
 /// A wire name or array index in an invalid input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
@@ -38,11 +44,15 @@ pub struct Issue {
     pub msg: String,
     #[serde(rename = "type")]
     pub kind: String,
+    /// Public constraint bounds, never the rejected input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "BTreeMap<String, Value>")]
+    pub ctx: Option<BTreeMap<String, Value>>,
 }
 
 /// Structured request rejection. Use [`Self::status`] to distinguish a validation
 /// failure (422) from a body size or media type rejection (413 or 415).
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct RequestError {
     #[serde(skip)]
     status: StatusCode,
@@ -50,6 +60,13 @@ pub struct RequestError {
 }
 
 impl RequestError {
+    pub(crate) fn issues(detail: Vec<Issue>) -> Self {
+        Self {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            detail,
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         self.status
     }
@@ -61,6 +78,7 @@ impl RequestError {
                 loc,
                 msg: msg.into(),
                 kind: kind.to_owned(),
+                ctx: None,
             }],
         }
     }
@@ -90,7 +108,9 @@ impl RequestError {
 
 impl IntoResponse for RequestError {
     fn into_response(self) -> Response {
-        (self.status, axum::Json(self)).into_response()
+        let mut response = (self.status, axum::Json(&self)).into_response();
+        response.extensions_mut().insert(self);
+        response
     }
 }
 
@@ -135,7 +155,7 @@ fn serde_issue<E: fmt::Display>(source: &str, err: &serde_path_to_error::Error<E
         if loc.last() != Some(&Location::from(name)) {
             loc.push(name.into());
         }
-        ("extra_forbidden", "Unexpected field")
+        ("extra_forbidden", "Extra inputs are not permitted")
     } else if let Some(name) = quoted_field(&message, "duplicate field `") {
         if loc.last() != Some(&Location::from(name)) {
             loc.push(name.into());
@@ -143,7 +163,28 @@ fn serde_issue<E: fmt::Display>(source: &str, err: &serde_path_to_error::Error<E
         ("duplicate", "Field was supplied more than once")
     } else {
         // A Serde error may quote passwords, tokens, or entire input values.
-        ("value_error", "Value does not match the field type")
+        let expected = message
+            .rsplit_once(", expected ")
+            .map(|(_, tail)| tail.split(" at line ").next().unwrap_or(tail));
+        match expected {
+            Some(s) if s.starts_with("struct ") => (
+                "model_attributes_type",
+                "Input should be a valid dictionary or object to extract fields from",
+            ),
+            Some("a string" | "string") => ("string_type", "Input should be a valid string"),
+            Some(
+                "u8" | "u16" | "u32" | "u64" | "u128" | "i8" | "i16" | "i32" | "i64" | "i128"
+                | "usize" | "isize",
+            ) => ("int_type", "Input should be a valid integer"),
+            Some("a boolean") => ("bool_type", "Input should be a valid boolean"),
+            Some("a sequence") => ("list_type", "Input should be a valid list"),
+            Some("a map") => ("dict_type", "Input should be a valid dictionary"),
+            _ if source != "body" && message == "invalid digit found in string" => (
+                "int_parsing",
+                "Input should be a valid integer, unable to parse string as an integer",
+            ),
+            _ => ("value_error", "Value does not match the field type"),
+        }
     };
     RequestError::one(StatusCode::UNPROCESSABLE_ENTITY, loc, kind, msg)
 }
@@ -152,25 +193,73 @@ fn quoted_field<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
     s.strip_prefix(prefix)?.split_once('`').map(|(key, _)| key)
 }
 
-fn json_error(err: JsonRejection) -> RequestError {
-    match &err {
-        JsonRejection::JsonSyntaxError(_) => {
-            RequestError::invalid("body", "json_invalid", "Malformed JSON")
+fn json_location(data: &[u8], err: &serde_json::Error) -> usize {
+    // Serde reports a 1-based byte column within a line. FastAPI reports a
+    // 0-based character offset into the entire body. EOF is past the final byte.
+    let start = data
+        .split_inclusive(|b| *b == b'\n')
+        .take(err.line().saturating_sub(1))
+        .map(<[u8]>::len)
+        .sum::<usize>();
+    let byte = if err.is_eof() {
+        data.len()
+    } else {
+        (start + err.column().saturating_sub(1)).min(data.len())
+    };
+    data[..byte].iter().filter(|b| (**b & 0xc0) != 0x80).count()
+}
+
+fn invalid_json(data: &[u8], err: &serde_json::Error) -> RequestError {
+    RequestError::one(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        vec!["body".into(), Location::Index(json_location(data, err))],
+        "json_invalid",
+        "JSON decode error",
+    )
+}
+
+fn decode_json<T: DeserializeOwned>(data: &[u8]) -> Result<T, RequestError> {
+    let mut decoder = serde_json::Deserializer::from_slice(data);
+    match serde_path_to_error::deserialize(&mut decoder) {
+        Ok(value) => {
+            decoder.end().map_err(|e| invalid_json(data, &e))?;
+            Ok(value)
         }
-        JsonRejection::JsonDataError(_) => {
-            let mut source: Option<&(dyn Error + 'static)> = Some(&err);
-            while let Some(cause) = source {
-                if let Some(err) =
-                    cause.downcast_ref::<serde_path_to_error::Error<serde_json::Error>>()
-                {
-                    return serde_issue("body", err);
-                }
-                source = cause.source();
+        Err(err) if err.inner().is_data() => {
+            // A model can reject a field before the parser reaches a malformed
+            // tail. FastAPI checks JSON syntax first. Recheck only on this cold path.
+            if let Err(syntax) = serde_json::from_slice::<serde::de::IgnoredAny>(data) {
+                return Err(invalid_json(data, &syntax));
             }
-            RequestError::invalid("body", "value_error", "Body does not match the JSON model")
+            Err(serde_issue("body", &err))
         }
-        _ => RequestError::transport(err.status()),
+        Err(err) => Err(invalid_json(data, err.inner())),
     }
+}
+
+async fn read_json<T: DeserializeOwned, S: Send + Sync>(
+    req: Request,
+    state: &S,
+) -> Result<Option<T>, RequestError> {
+    let json = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|s| s.parse::<mime::Mime>().ok())
+        .is_some_and(|m| {
+            m.type_() == mime::APPLICATION
+                && (m.subtype() == mime::JSON || m.suffix() == Some(mime::JSON))
+        });
+    let bytes = bytes::Bytes::from_request(req, state)
+        .await
+        .map_err(|e| RequestError::transport(e.status()))?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    if !json {
+        return Err(RequestError::transport(StatusCode::UNSUPPORTED_MEDIA_TYPE));
+    }
+    decode_json(&bytes).map(Some)
 }
 
 fn validate<T: Validate>(value: T, source: &str) -> Result<T, RequestError> {
@@ -183,6 +272,96 @@ fn validate<T: Validate>(value: T, source: &str) -> Result<T, RequestError> {
         }
     })?;
     Ok(value)
+}
+
+fn public_rule(
+    err: &validator::ValidationError,
+) -> (String, String, Option<BTreeMap<String, Value>>) {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    let value = err.params.get("value");
+    if err.code == "range"
+        && let Some(value) = value
+    {
+        // Preserve integer precision when comparing u64/i64 constraints.
+        let integer = |v: &Value| {
+            v.as_i64()
+                .map(i128::from)
+                .or_else(|| v.as_u64().map(i128::from))
+        };
+        for (key, kind, label, ctx) in [
+            (
+                "min",
+                "greater_than_equal",
+                "greater than or equal to",
+                "ge",
+            ),
+            ("max", "less_than_equal", "less than or equal to", "le"),
+            ("exclusive_min", "greater_than", "greater than", "gt"),
+            ("exclusive_max", "less_than", "less than", "lt"),
+        ] {
+            let Some(bound) = err.params.get(key) else {
+                continue;
+            };
+            let ord = match (integer(value), integer(bound)) {
+                (Some(x), Some(y)) => Some(x.cmp(&y)),
+                _ => value
+                    .as_f64()
+                    .zip(bound.as_f64())
+                    .and_then(|(x, y)| x.partial_cmp(&y)),
+            };
+            if matches!(
+                (key, ord),
+                ("min", Some(Less))
+                    | ("max", Some(Greater))
+                    | ("exclusive_min", Some(Less | Equal))
+                    | ("exclusive_max", Some(Greater | Equal))
+            ) {
+                return (
+                    kind.into(),
+                    format!("Input should be {label} {bound}"),
+                    Some(BTreeMap::from([(ctx.to_owned(), bound.clone())])),
+                );
+            }
+        }
+    }
+    if err.code == "length"
+        && let Some(s) = value.and_then(Value::as_str)
+    {
+        let len = s.chars().count() as u64;
+        for (key, short) in [
+            ("min", true),
+            ("max", false),
+            (
+                "equal",
+                len < err.params.get("equal").and_then(Value::as_u64).unwrap_or(0),
+            ),
+        ] {
+            let Some(n) = err.params.get(key).and_then(Value::as_u64) else {
+                continue;
+            };
+            if (short && len < n) || (!short && len > n) {
+                let (code, relation, ctx) = if short {
+                    ("string_too_short", "at least", "min_length")
+                } else {
+                    ("string_too_long", "at most", "max_length")
+                };
+                return (
+                    code.into(),
+                    format!(
+                        "String should have {relation} {n} character{}",
+                        if n == 1 { "" } else { "s" }
+                    ),
+                    Some(BTreeMap::from([(ctx.to_owned(), Value::from(n))])),
+                );
+            }
+        }
+    }
+    let msg = match err.code.as_ref() {
+        "email" => "Invalid email address".into(),
+        "url" => "Invalid URL".into(),
+        code => format!("Failed validation: {code}"),
+    };
+    (err.code.to_string(), msg, None)
 }
 
 fn collect_issues(errors: ValidationErrors, path: &mut Vec<Location>, out: &mut Vec<Issue>) {
@@ -198,34 +377,12 @@ fn collect_issues(errors: ValidationErrors, path: &mut Vec<Location>, out: &mut 
         match kind {
             ValidationErrorsKind::Field(errors) => {
                 for err in errors {
-                    let msg = err.message.map(|s| s.into_owned()).unwrap_or_else(|| {
-                        let bound = |key| err.params.get(key).map(Value::to_string);
-                        match err.code.as_ref() {
-                            "length" | "range" => {
-                                let what = if err.code == "length" {
-                                    "Length"
-                                } else {
-                                    "Value"
-                                };
-                                match (bound("min"), bound("max"), bound("equal")) {
-                                    (_, _, Some(n)) => format!("{what} must equal {n}"),
-                                    (Some(lo), Some(hi), _) => {
-                                        format!("{what} must be between {lo} and {hi}")
-                                    }
-                                    (Some(n), _, _) => format!("{what} must be at least {n}"),
-                                    (_, Some(n), _) => format!("{what} must be at most {n}"),
-                                    _ => format!("Invalid {what}").to_lowercase(),
-                                }
-                            }
-                            "email" => "Invalid email address".to_owned(),
-                            "url" => "Invalid URL".to_owned(),
-                            code => format!("Failed validation: {code}"),
-                        }
-                    });
+                    let (kind, msg, ctx) = public_rule(&err);
                     out.push(Issue {
                         loc: path.clone(),
-                        msg,
-                        kind: err.code.into_owned(),
+                        msg: err.message.map(|s| s.into_owned()).unwrap_or(msg),
+                        kind,
+                        ctx,
                     });
                 }
             }
@@ -344,10 +501,10 @@ impl<T: JsonSchema + Validate> ApiOutput for ValidatedJson<T> {
 impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Json<T> {
     type Rejection = RequestError;
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        axum::Json::from_request(req, state)
-            .await
-            .map(|v| Self(v.0))
-            .map_err(json_error)
+        read_json(req, state)
+            .await?
+            .map(Self)
+            .ok_or_else(|| RequestError::invalid("body", "missing", "Field required"))
     }
 }
 
@@ -359,6 +516,24 @@ fn decode<T: DeserializeOwned>(source: &str, bytes: &[u8]) -> Result<T, RequestE
 impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Form<T> {
     type Rejection = RequestError;
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        #[cfg(feature = "multipart")]
+        if uploads::is_multipart(req.headers()) {
+            let (text, _) = uploads::read(req, state, &[]).await?;
+            return decode("body", text.as_bytes()).map(Self);
+        }
+        if !matches!(
+            *req.method(),
+            axum::http::Method::GET | axum::http::Method::HEAD
+        ) && req.headers().get(header::CONTENT_TYPE).is_none()
+        {
+            let bytes = bytes::Bytes::from_request(req, state)
+                .await
+                .map_err(|e| RequestError::transport(e.status()))?;
+            if bytes.is_empty() {
+                return decode("body", &[]).map(Self);
+            }
+            return Err(RequestError::transport(StatusCode::UNSUPPORTED_MEDIA_TYPE));
+        }
         let RawForm(bytes) = RawForm::from_request(req, state)
             .await
             .map_err(|e| RequestError::transport(e.status()))?;
@@ -511,10 +686,10 @@ input_docs!(params: "cookie"; Cookie, ValidatedCookie);
 impl<S: Send + Sync, T: DeserializeOwned> axum::extract::OptionalFromRequest<S> for Json<T> {
     type Rejection = RequestError;
     async fn from_request(req: Request, state: &S) -> Result<Option<Self>, RequestError> {
-        <axum::Json<T> as axum::extract::OptionalFromRequest<S>>::from_request(req, state)
-            .await
-            .map(|v| v.map(|axum::Json(value)| Self(value)))
-            .map_err(json_error)
+        Ok(read_json::<Option<T>, S>(req, state)
+            .await?
+            .flatten()
+            .map(Self))
     }
 }
 

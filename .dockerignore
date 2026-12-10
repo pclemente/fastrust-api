@@ -1,5 +1,7 @@
 .git
 target
+**/target
+**/.venv
 .DS_Store
 **/.DS_Store
 .env

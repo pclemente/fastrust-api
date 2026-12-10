@@ -1,4 +1,5 @@
-//! Local development only. Build a replacement before stopping the current server.
+//! Build, watch or run a Cargo application.
+mod target;
 use std::{
     collections::BTreeMap,
     env,
@@ -18,9 +19,24 @@ use std::{
 use serde_json::Value;
 
 const POLL: Duration = Duration::from_millis(200);
-const HELP: &str = "Usage: fastrust dev --package <PACKAGE> --bin <BINARY> [-- <SERVER_ARGS>...]\n\n\
-Build and run a Cargo binary. On source changes, replace it after a successful build.\n\
-Watches workspace Rust, TOML, SQL, common web assets, and Cargo.lock. Press Ctrl+C to stop.";
+const HELP: &str = "Usage: fastrust <dev|run> [--package PACKAGE] [--bin BINARY] [-- SERVER_ARGS...]\n\n\
+dev    Rebuild on workspace changes and replace the last good server.\n\
+run    Run the release binary once through Cargo (no watcher).\n\n\
+A single binary is selected automatically; package.default-run resolves multiple binaries in a crate.\n\
+Select a package and binary explicitly when a workspace has multiple applications.";
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Dev,
+    Run,
+}
+
+struct Request {
+    mode: Mode,
+    package: Option<OsString>,
+    binary: Option<OsString>,
+    args: Vec<OsString>,
+}
 
 struct Options {
     package: OsString,
@@ -28,13 +44,14 @@ struct Options {
     args: Vec<OsString>,
 }
 
-fn parse() -> Result<Option<Options>, &'static str> {
+fn parse() -> Result<Option<Request>, &'static str> {
     let mut args = env::args_os().skip(1);
-    match args.next().as_deref().and_then(OsStr::to_str) {
+    let mode = match args.next().as_deref().and_then(OsStr::to_str) {
         Some("--help" | "-h") | None => return Ok(None),
-        Some("dev") => {}
-        _ => return Err("expected the 'dev' command"),
-    }
+        Some("dev") => Mode::Dev,
+        Some("run") => Mode::Run,
+        _ => return Err("expected 'dev' or 'run'"),
+    };
     let mut package = None;
     let mut binary = None;
     let mut server_args = Vec::new();
@@ -54,16 +71,17 @@ fn parse() -> Result<Option<Options>, &'static str> {
             _ => return Err("unknown or duplicate option"),
         }
     }
-    Ok(Some(Options {
-        package: package.ok_or("--package is required")?,
-        binary: binary.ok_or("--bin is required")?,
+    Ok(Some(Request {
+        mode,
+        package,
+        binary,
         args: server_args,
     }))
 }
 
 fn main() -> ExitCode {
     match parse() {
-        Ok(Some(options)) => match dev(options) {
+        Ok(Some(request)) => match execute(request) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("fastrust: {err}");
@@ -85,23 +103,44 @@ fn cargo() -> Command {
     Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 }
 
-fn workspace() -> io::Result<(PathBuf, PathBuf)> {
-    let output = cargo()
-        .args(["metadata", "--no-deps", "--format-version", "1"])
-        .output()?;
-    if !output.status.success() {
-        return Err(io::Error::other(
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        ));
-    }
-    let data: Value = serde_json::from_slice(&output.stdout)?;
-    let path = |key: &str| {
-        data[key]
-            .as_str()
-            .map(PathBuf::from)
-            .ok_or_else(|| io::Error::other("unexpected cargo metadata"))
+fn execute(request: Request) -> io::Result<()> {
+    let workspace = target::Workspace::read()?;
+    let (package, binary) =
+        workspace.select(request.package.as_deref(), request.binary.as_deref())?;
+    let options = Options {
+        package,
+        binary,
+        args: request.args,
     };
-    Ok((path("workspace_root")?, path("target_directory")?))
+    match request.mode {
+        Mode::Dev => dev(options, workspace),
+        Mode::Run => run(options),
+    }
+}
+
+fn run(options: Options) -> io::Result<()> {
+    let mut cmd = cargo();
+    cmd.args(["run", "--release", "--package"])
+        .arg(options.package)
+        .arg("--bin")
+        .arg(options.binary)
+        .arg("--")
+        .args(options.args);
+    // Unix Cargo execs the finished binary. Replacing this launcher also
+    // preserves the server's PID, terminal signals and exact exit status.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        Err(cmd.exec())
+    }
+    #[cfg(not(unix))]
+    {
+        // Console interrupts go to Cargo and its server in the same console.
+        // Keep this launcher alive to pass the child's status back unchanged.
+        ctrlc::set_handler(|| {}).map_err(io::Error::other)?;
+        let status = cmd.status()?;
+        std::process::exit(status.code().unwrap_or(1))
+    }
 }
 
 type Snapshot = BTreeMap<PathBuf, (SystemTime, u64)>;
@@ -288,11 +327,12 @@ impl Server {
     }
 }
 
-fn dev(options: Options) -> io::Result<()> {
+fn dev(options: Options, workspace: target::Workspace) -> io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
     ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed)).map_err(io::Error::other)?;
-    let (root, target) = workspace()?;
+    let root = workspace.root;
+    let target = workspace.target;
     let mut seen = snapshot(&root, &target)?;
     let mut server: Option<Server> = None;
     let mut dirty = true;

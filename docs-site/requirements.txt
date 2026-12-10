@@ -1,0 +1,3 @@
+# Build-time only. Nothing here is needed to use the Rust framework.
+mkdocs==1.6.1
+mkdocs-material==9.8.2

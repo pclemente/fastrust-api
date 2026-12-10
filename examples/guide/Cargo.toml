@@ -1,0 +1,20 @@
+[package]
+name = "fastrust-guide"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+fastrust = { workspace = true, features = ["docs-ui"] }
+serde.workspace = true
+schemars.workspace = true
+validator.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+serde_json.workspace = true
+# Only compile these integrations when verifying the published guide.
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tower-http = { version = "0.6", features = ["cors", "compression-gzip", "set-header"] }
+minijinja = "2"

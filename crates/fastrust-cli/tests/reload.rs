@@ -86,15 +86,7 @@ fn hot_reload_keeps_serving_on_build_error_and_stops_on_interrupt() -> io::Resul
         Command::new(env!("CARGO_BIN_EXE_fastrust"))
             .current_dir(root)
             .env("CARGO_TARGET_DIR", root.join("custom-build-dir"))
-            .args([
-                "dev",
-                "--package",
-                "watch-fixture",
-                "--bin",
-                "watch-fixture",
-                "--",
-                &addr.to_string(),
-            ])
+            .args(["dev", "--", &addr.to_string()])
             .stderr(Stdio::from(fs::File::create(&log)?))
             .spawn()?,
     );

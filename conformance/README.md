@@ -1,0 +1,30 @@
+# Compare a migration on the wire
+
+Two independent implementations of a small print service: [FastRust API](src/main.rs) and [FastAPI 0.167.0](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
+
+From the repository root, using Rust from the workspace toolchain and Python 3.12:
+
+```sh
+python3 -m venv /tmp/fastrust-conformance
+/tmp/fastrust-conformance/bin/pip install -r conformance/requirements.txt
+/tmp/fastrust-conformance/bin/python conformance/run.py
+```
+
+When updating a migration, change the input and expected output in one place. Each scenario asserts the specified status and, where relevant, the full JSON value, authentication challenge, empty body, redirect destination, or validation error location. Redirects are inspected before following them. The runner also reads each live `/openapi.json` and [checks its client-facing contract](contract.py): operation IDs, tags, parameter sources and defaults, bounds, aliased fields, nested schemas, required fields, request and response media types, response codes, and security schemes. It resolves references using each document's own component names.
+
+## Decisions demonstrated by these routes
+
+| Upstream pattern | Tested migration |
+| --- | --- |
+| Repeated query parameters with headers and cookies | `/v1/presses/{id}` accepts two `tags` query keys, recognizes `x-trace` as a required header, and reads `theme` from a cookie. Rust's three named extractor models export the same parameter locations. |
+| Public response model | `POST /v1/jobs` accepts a wire alias and input-only `internal_note`; both responses and both response schemas contain only `title` and `copies`. An invalid nested copies count identifies the same list index and field. |
+| Pydantic's `model_fields_set` for a partial update | `PATCH /v1/jobs/{id}` uses `PatchField<String>` in Rust. Missing keeps the example's previous name, null clears it, and a string replaces it. |
+| Route-level `dependencies=[Depends(revision)]` | `#[get("/preflight", dependencies = [Header<Revision>])]` validates a header even though the handler does not consume its value. The requirement appears in each spec. |
+| A FastAPI synchronous `def` | A synchronous Rust `fn` receives already extracted inputs, then runs on Tokio's blocking pool. Both `/v1/worker/{id}` handlers report that their execution thread differs from the event-loop thread. Rust inputs captured by the blocking job must be owned, `Send` and `'static`. Async handlers continue to run directly. |
+| URL-encoded forms, deletion, auth and trailing slashes | The cases assert form decoding and bounds, the absence of a body on 204, a Basic challenge, and a 307 preserving the query on a known route. The Basic endpoint demonstrates parsing a credential, not verifying it. |
+
+Tokio cannot forcibly stop a synchronous function already running in the blocking pool when a client disconnects. Bound expensive work or move long jobs to a queue. A panic from a synchronous handler yields a generic 500; [the runtime test](../crates/fastrust/tests/sync_handlers.rs) covers that boundary, typed rejections, and the next request after a panic.
+
+Two cases deliberately assert **different** outcomes. Pydantic's ordinary integer field accepts a numeric string here; Serde requires a number. Sending a JSON endpoint `text/plain` receives 422 from the pinned FastAPI app and 415 from FastRust API. Callers that depend on either policy should make it explicit before cutover.
+
+These are executable checks for the selected contracts, not a claim of compatibility across the entire FastAPI API surface. They do not require identical prose for validation errors, identical schema component names, or identical framework-generated headers.

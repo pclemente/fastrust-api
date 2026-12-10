@@ -15,6 +15,7 @@ categories = ["web-programming::http-server"]
 name = "fastrust"
 
 [features]
+coerce = ["serde_json/float_roundtrip"]
 default = ["docs-ui"]
 docs-ui = []
 json-lines = ["dep:futures-util"]
@@ -28,10 +29,11 @@ axum = { version = "0.8", features = ["form", "json", "query", "macros"] }
 bytes = "1"
 base64 = "0.22"
 cookie = "0.18"
-fastrust-macros = { version = "0.1.0", path = "../fastrust-macros" }
+fastrust-macros = { version = "0.2.0", path = "../fastrust-macros" }
 form_urlencoded = "1"
 http = "1"
 http-body = "1"
+mime = "0.3"
 # Use the same routing grammar as axum for alternate-slash lookup.
 matchit = "=0.8.4"
 percent-encoding = "2"

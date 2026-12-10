@@ -1,0 +1,68 @@
+site_name: FastRust API
+site_description: A practical guide to building and migrating typed APIs in Rust.
+site_url: https://pclemente.github.io/fastrust-api/guide/
+repo_url: https://github.com/pclemente/fastrust-api
+repo_name: pclemente/fastrust-api
+edit_uri: edit/main/docs/
+copyright: FastRust API · Pablo Clemente Pérez · MIT
+theme:
+  name: material
+  custom_dir: overrides
+  language: en
+  font: false
+  icon:
+    logo: material/code-braces
+    repo: fontawesome/brands/github
+  palette:
+    - scheme: default
+      toggle: {icon: material/weather-night, name: Switch to dark mode}
+    - scheme: slate
+      toggle: {icon: material/weather-sunny, name: Switch to light mode}
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+plugins: [search]
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight: {anchor_linenums: true}
+  - pymdownx.superfences
+extra_css: [assets/manual.css]
+nav:
+  - Start here: index.md
+  - Tutorial:
+      - Your first endpoint: tutorial/first-steps.md
+      - Model a request: tutorial/request-models.md
+      - Return useful errors: tutorial/responses.md
+      - Test the HTTP contract: tutorial/testing.md
+      - Persist a resource: tutorial/database.md
+  - How-to guides:
+      - Validation and partial updates: validation.md
+      - Headers, cookies and files: http-responses.md
+      - Customize the API reference: api-docs.md
+      - Route groups and shared guards: scoped-dependencies.md
+      - Authenticate a request: security.md
+      - Verify a JWT: jwt.md
+      - Parameters, dependencies and streams: recipes.md
+      - Routing, middleware and lifespan: advanced.md
+      - Uploads, SSE and WebSockets: transports.md
+      - Tracing, GraphQL and HTTPS: observability.md
+      - Deploy to Kubernetes or Lambda: deployment.md
+      - Use a prebuilt binary: release-artifacts.md
+      - Measure performance: performance.md
+  - Migration and reference:
+      - Port a FastAPI route: migration.md
+      - Compatibility at a glance: compatibility.md
+      - FastAPI feature index: feature-index.md
+      - Endpoint and extractor reference: endpoints.md
+      - What is tested: verification.md
+      - Troubleshooting: troubleshooting.md
+validation:
+  links:
+    absolute_links: ignore
+    unrecognized_links: warn
+    anchors: warn

@@ -153,31 +153,40 @@ pub fn notifications(registration: Route) -> FastRust {
 }
 ```
 
-These hooks change the published contract. Your delivery code still owns persistence, authentication of recipients, retries and deduplication. A [contract test](../crates/fastrust/tests/contract.rs) resolves the registered callback payload reference.
+For a typed top-level JSON webhook, see [the scoped routing guide](scoped-dependencies.md). These hooks change the published contract. Your delivery code still owns persistence, authentication of recipients, retries and deduplication. A [contract test](../crates/fastrust/tests/contract.rs) resolves the registered callback payload reference.
 
 ## Generate a client from the contract
 
-From the repository root, export the starter schema and generate a Python package with the external `openapi-python-client` tool. Pick an empty directory for the output.
+The starter's [checked-in OpenAPI 3.1 document](openapi.json) is enough to generate a Python SDK. Run these commands from the repository root; the generated package and tools stay in a temporary directory.
 
 ```sh
-cargo contract > /tmp/print-shop.json
-python3 -m venv /tmp/print-client-tools
-. /tmp/print-client-tools/bin/activate
-pip install openapi-python-client==0.28.3
-openapi-python-client generate --path /tmp/print-shop.json --output-path /tmp/print_client --meta none
+work=$(mktemp -d)
+python3 -m venv "$work/tools"
+. "$work/tools/bin/activate"
+python -m pip install openapi-python-client==0.28.3
+openapi-python-client generate --path docs/openapi.json --output-path "$work/print_client" --meta none --fail-on-warning
 ```
 
-With the starter running, execute this with `PYTHONPATH=/tmp` in that environment:
+Start the service with `cargo dev` in another terminal. In the activated environment, run:
 
-```python
+```sh
+PYTHONPATH="$work" python - <<'PYCLIENT'
 from print_client import Client
 from print_client.api.printing import quote
-from print_client.models import InputQuoteRequest, OutputQuote
+from print_client.models import InputQuoteRequest, OutputQuote, QuoteResponse422
 
 with Client(base_url="http://127.0.0.1:8000") as client:
-    result = quote.sync(client=client, body=InputQuoteRequest(copies=3))
-    assert isinstance(result, OutputQuote)
-    assert result.total_cents == 1350
+    price = quote.sync(client=client, body=InputQuoteRequest(copies=3))
+    assert isinstance(price, OutputQuote)
+    assert (price.total_cents, price.currency) == (1350, "EUR")
+
+    error = quote.sync_detailed(client=client, body=InputQuoteRequest(copies=0))
+    assert error.status_code == 422
+    assert isinstance(error.parsed, QuoteResponse422)
+    assert error.parsed.detail[0].loc == ["body", "copies"]
+PYCLIENT
 ```
 
-Tags and operation IDs affect generated names. Set a stable `operation_id` in the route attribute before distributing an SDK; review the generated diff when the contract changes.
+The generated request model accepts the integer `0`; the server enforces the minimum of one copy. The client can decode the rejection because the contract describes that response. Run `python scripts/smoke-client.py` in the same environment to regenerate the package and check both responses, the integer path argument in `/runs/{id}`, and the empty 204 from `/health`.
+
+Run `cargo contract > docs/openapi.json` after changing the starter. Tags and operation IDs affect generated names; choose explicit, stable IDs before distributing an SDK and review changes to the generated package.

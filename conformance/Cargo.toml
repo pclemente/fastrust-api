@@ -1,0 +1,13 @@
+[package]
+name = "fastrust-conformance"
+description = "HTTP contract fixture compared with Python FastAPI"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+fastrust.workspace = true
+serde.workspace = true
+schemars.workspace = true
+tokio.workspace = true
+validator.workspace = true

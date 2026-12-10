@@ -23,6 +23,9 @@ example with an HTTP test and point to the matching OpenAPI operation.
 - For starter contract changes, run `cargo contract > docs/openapi.json` and
   inspect the diff for renamed fields, new required inputs, and status codes.
   Do not edit the generated JSON by hand.
+- For a FastAPI compatibility claim, add a request and expected outcome to
+  [the comparison suite](conformance/README.md). If the frameworks disagree
+  by design, state which client behavior changes in the migration guide.
 
 Before handing over a change:
 
