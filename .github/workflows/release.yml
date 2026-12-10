@@ -61,11 +61,17 @@ jobs:
           unzip -q "$out/fastrust-api-lambda-$ARCH.zip" -d "$stage/check-lambda"
           "$stage/check-bin/fastrust" --help
           python3 scripts/smoke-lambda.py "$stage/check-lambda/bootstrap"
-          LISTEN_ADDR=127.0.0.1:18765 "$stage/check-bin/starter" &
+          LISTEN_ADDR=127.0.0.1:0 "$stage/check-bin/starter" > "$stage/server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:18765/health
-          curl -fsS -H 'Content-Type: application/json' -d '{"copies":3}' http://127.0.0.1:18765/quotes |
+          for _ in {1..50}; do
+            url=$(sed -n 's|^Listening on \(http://127\.0\.0\.1:[0-9][0-9]*\)$|\1|p' "$stage/server.log")
+            if [[ -n "$url" ]]; then break; fi
+            sleep 0.1
+          done
+          if [[ -z "$url" ]]; then cat "$stage/server.log"; exit 1; fi
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "$url/health"
+          curl -fsS -H 'Content-Type: application/json' -d '{"copies":3}' "$url/quotes" |
             jq -e '.total_cents == 1350 and .currency == "EUR"'
           (cd "$out" && sha256sum "fastrust-api-linux-$ARCH.tar.gz" "fastrust-api-lambda-$ARCH.zip" > "fastrust-api-$ARCH.sha256")
       - uses: actions/upload-artifact@v4
