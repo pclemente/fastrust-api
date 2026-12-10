@@ -1,0 +1,293 @@
+{
+  "components": {
+    "schemas": {
+      "Input.QuoteRequest": {
+        "properties": {
+          "copies": {
+            "description": "Number of copies of the print edition.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "copies"
+        ],
+        "type": "object"
+      },
+      "Output.Issue": {
+        "description": "One error at a location such as `[\"body\", \"items\", 0, \"price\"]`.",
+        "properties": {
+          "loc": {
+            "items": {
+              "$ref": "#/components/schemas/Output.Location"
+            },
+            "type": "array"
+          },
+          "msg": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "type": "object"
+      },
+      "Output.Location": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        ],
+        "description": "A wire name or array index in an invalid input."
+      },
+      "Output.Quote": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "total_cents": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_cents",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "Output.RequestError": {
+        "description": "Structured request rejection. Use [`Self::status`] to distinguish a validation\nfailure (422) from a body size or media type rejection (413 or 415).",
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/Output.Issue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {}
+  },
+  "info": {
+    "title": "Print shop",
+    "version": "1.0.0"
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "Report that the process can serve traffic.",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/quotes": {
+      "post": {
+        "description": "Prices are in euro cents. The first hundred copies have a fixed unit price.",
+        "operationId": "quote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input.QuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output.Quote"
+                }
+              }
+            },
+            "description": "Successful response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output.RequestError"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output.RequestError"
+                }
+              }
+            },
+            "description": "Unsupported media type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "items": {
+                        "properties": {
+                          "loc": {
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "msg": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "loc",
+                          "msg",
+                          "type"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Price a print run.",
+        "tags": [
+          "printing"
+        ]
+      }
+    },
+    "/runs/{id}": {
+      "get": {
+        "operationId": "run_number",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              }
+            },
+            "description": "Successful response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "items": {
+                        "properties": {
+                          "loc": {
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
+                            },
+                            "type": "array"
+                          },
+                          "msg": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "loc",
+                          "msg",
+                          "type"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Look up a print run by its number.",
+        "tags": [
+          "printing"
+        ]
+      }
+    }
+  }
+}

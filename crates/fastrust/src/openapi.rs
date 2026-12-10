@@ -1,0 +1,618 @@
+//! Types contributed by extractors and response types to the OpenAPI document.
+use std::collections::BTreeSet;
+
+use axum::http::StatusCode;
+use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
+use serde_json::{Map, Value, json};
+
+/// Describe the part of a request consumed by an axum extractor.
+pub trait ApiInput {
+    fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas);
+}
+
+/// Describe the HTTP responses a handler may return.
+pub trait ApiOutput {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas);
+}
+
+/// Shared schema registry for one document. Input and output schemas honor their
+/// respective Serde contracts (including rename and skip_serializing).
+pub struct Schemas {
+    input: SchemaGenerator,
+    output: SchemaGenerator,
+    security: Map<String, Value>,
+}
+
+impl Default for Schemas {
+    fn default() -> Self {
+        let mut settings = SchemaSettings::draft2020_12();
+        settings.definitions_path = "/components/schemas".into();
+        Self {
+            input: settings.clone().for_deserialize().into_generator(),
+            output: settings.for_serialize().into_generator(),
+            security: Map::new(),
+        }
+    }
+}
+
+const REF_PREFIX: &str = "#/components/schemas/";
+
+// OpenAPI component keys allow only letters, digits, dots, hyphens and
+// underscores. Use an injective escape for renamed/generic model names,
+// including any literal name that starts with our escape marker.
+fn component_name(name: &str) -> String {
+    const MARKER: &str = "encoded-";
+    if !name.is_empty()
+        && !name.starts_with(MARKER)
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+    {
+        return name.into();
+    }
+    use std::fmt::Write;
+    let mut key = String::from(MARKER);
+    for byte in name.bytes() {
+        write!(key, "{byte:02x}").expect("writing to a String cannot fail");
+    }
+    key
+}
+
+// Keep separate namespaces: the same Rust type can serialize and deserialize
+// differently, even if its own schema only refers to another asymmetric type.
+fn qualify(mut schema: Value, namespace: &str) -> Value {
+    fn visit(schema: &mut Value, namespace: &str) {
+        let Some(map) = schema.as_object_mut() else {
+            return;
+        };
+        if let Some(Value::String(reference)) = map.get_mut("$ref")
+            && let Some(name) = reference.strip_prefix(REF_PREFIX)
+        {
+            // A schema ref is a URI fragment containing a JSON Pointer.
+            // Decode just the component segment; leave any sub-pointer intact.
+            let (encoded, suffix) = name
+                .split_once('/')
+                .map_or((name, ""), |(head, _)| (head, &name[head.len()..]));
+            let decoded = percent_encoding::percent_decode_str(encoded).decode_utf8_lossy();
+            let raw = decoded.replace("~1", "/").replace("~0", "~");
+            *reference = format!("{REF_PREFIX}{namespace}.{}{suffix}", component_name(&raw));
+        }
+        // Visit only schema-bearing keywords. An example or default value
+        // containing a literal "$ref" is data and must remain unchanged.
+        for key in [
+            "$defs",
+            "definitions",
+            "properties",
+            "patternProperties",
+            "dependentSchemas",
+        ] {
+            if let Some(Value::Object(named)) = map.get_mut(key) {
+                named.values_mut().for_each(|s| visit(s, namespace));
+            }
+        }
+        for key in ["allOf", "anyOf", "oneOf", "prefixItems"] {
+            if let Some(Value::Array(list)) = map.get_mut(key) {
+                list.iter_mut().for_each(|s| visit(s, namespace));
+            }
+        }
+        for key in [
+            "items",
+            "contains",
+            "additionalProperties",
+            "unevaluatedProperties",
+            "unevaluatedItems",
+            "propertyNames",
+            "if",
+            "then",
+            "else",
+            "not",
+            "contentSchema",
+        ] {
+            if let Some(value) = map.get_mut(key) {
+                visit(value, namespace);
+            }
+        }
+    }
+    visit(&mut schema, namespace);
+    schema
+}
+
+impl Schemas {
+    /// Register a deserialized type and return its OpenAPI schema or reference.
+    pub fn input<T: JsonSchema>(&mut self) -> Value {
+        qualify(self.input.subschema_for::<T>().into(), "Input")
+    }
+
+    /// Register a serialized type and return its OpenAPI schema or reference.
+    pub fn output<T: JsonSchema>(&mut self) -> Value {
+        qualify(self.output.subschema_for::<T>().into(), "Output")
+    }
+
+    pub(crate) fn components(self) -> Value {
+        let mut definitions = Map::new();
+        for (prefix, generator) in [("Input", self.input), ("Output", self.output)] {
+            for (name, schema) in generator.definitions() {
+                definitions.insert(
+                    format!("{prefix}.{}", component_name(name)),
+                    qualify(schema.clone(), prefix),
+                );
+            }
+        }
+        json!({"schemas": definitions, "securitySchemes": self.security})
+    }
+}
+
+type DescribeInput = fn(&str, &mut OperationDoc, &mut Schemas);
+type DescribeOutput = fn(&mut OperationDoc, &mut Schemas);
+
+/// Metadata recorded by an endpoint macro. Schemas are evaluated at startup,
+/// against one registry shared by all routes.
+#[derive(Clone)]
+pub struct Operation {
+    pub(crate) id: String,
+    inputs: Vec<(String, DescribeInput)>,
+    output: Option<DescribeOutput>,
+    additional: Vec<(u16, DescribeOutput)>,
+    status: u16,
+    summary: Option<String>,
+    description: Option<String>,
+    tags: Vec<String>,
+    deprecated: bool,
+}
+
+impl Operation {
+    pub fn new(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            inputs: Vec::new(),
+            output: None,
+            additional: Vec::new(),
+            status: 200,
+            summary: None,
+            description: None,
+            tags: Vec::new(),
+            deprecated: false,
+        }
+    }
+
+    pub fn input<T: ApiInput>(&mut self, name: &str) {
+        self.inputs.push((name.into(), T::describe_input));
+    }
+
+    pub fn output<T: ApiOutput>(&mut self) {
+        self.output = Some(T::describe_output);
+    }
+
+    pub fn opaque_output(&mut self) {
+        self.output = None;
+    }
+
+    pub fn response<T: ApiOutput>(&mut self, status: u16) {
+        self.additional.push((status, T::describe_output));
+    }
+
+    pub fn status(&mut self, status: u16) {
+        assert!(
+            (200..300).contains(&status),
+            "expected a 2xx success status"
+        );
+        self.status = status;
+    }
+
+    pub fn summary(&mut self, value: impl Into<String>) {
+        self.summary = Some(value.into());
+    }
+
+    pub fn description(&mut self, value: impl Into<String>) {
+        self.description = Some(value.into());
+    }
+
+    pub fn tag(&mut self, value: impl Into<String>) {
+        let value = value.into();
+        if !self.tags.contains(&value) {
+            self.tags.push(value);
+        }
+    }
+
+    pub fn deprecated(&mut self, value: bool) {
+        self.deprecated = value;
+    }
+
+    pub(crate) fn render(&self, path: &str, registry: &mut Schemas) -> Value {
+        let mut op = OperationDoc::new(path);
+        for (name, describe) in &self.inputs {
+            describe(name, &mut op, registry);
+        }
+        if let Some(describe) = self.output {
+            describe(&mut op, registry);
+        }
+
+        // An opaque extractor can still read a path capture. OpenAPI requires
+        // every capture to have a corresponding required path parameter.
+        for name in captures(path) {
+            if !op
+                .parameters
+                .iter()
+                .any(|p| p["in"] == "path" && p["name"] == name)
+            {
+                op.parameter("path", name, true, json!({"type": "string"}));
+            }
+        }
+        let success = op
+            .success_response
+            .take()
+            .unwrap_or_else(|| bare_response(self.status));
+        op.responses
+            .insert(self.status.to_string(), for_status(success, self.status));
+        for (status, describe) in &self.additional {
+            let mut extra = OperationDoc::new(path);
+            describe(&mut extra, registry);
+            let value = extra
+                .success_response
+                .unwrap_or_else(|| bare_response(*status));
+            op.responses
+                .insert(status.to_string(), for_status(value, *status));
+        }
+        let mut doc = json!({"operationId": self.id, "responses": op.responses});
+        if let Some(text) = &self.summary {
+            doc["summary"] = json!(text);
+        }
+        if let Some(text) = &self.description {
+            doc["description"] = json!(text);
+        }
+        if !self.tags.is_empty() {
+            doc["tags"] = json!(self.tags);
+        }
+        if self.deprecated {
+            doc["deprecated"] = json!(true);
+        }
+        if !op.parameters.is_empty() {
+            doc["parameters"] = Value::Array(op.parameters);
+        }
+        if let Some(body) = op.request_body {
+            doc["requestBody"] = body;
+        }
+        if !op.security.is_empty() {
+            let required_only: Map<String, Value> = op
+                .security
+                .iter()
+                .filter(|(name, _)| !op.optional_security.contains(*name))
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect();
+            doc["security"] = if op.optional_security.is_empty() {
+                json!([op.security])
+            } else {
+                json!([op.security, required_only])
+            };
+        }
+        doc
+    }
+}
+
+fn captures(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/')
+        .filter_map(|s| s.strip_prefix('{')?.strip_suffix('}'))
+}
+
+fn bare_response(status: u16) -> Value {
+    let description = StatusCode::from_u16(status)
+        .ok()
+        .and_then(|s| s.canonical_reason())
+        .unwrap_or("Response");
+    json!({"description": description})
+}
+
+fn for_status(mut response: Value, status: u16) -> Value {
+    if matches!(status, 204 | 205 | 304) || status < 200 {
+        response
+            .as_object_mut()
+            .expect("response object")
+            .remove("content");
+    }
+    response
+}
+
+/// Builder passed to extractor and response descriptions.
+pub struct OperationDoc {
+    path: String,
+    parameters: Vec<Value>,
+    request_body: Option<Value>,
+    success_response: Option<Value>,
+    responses: Map<String, Value>,
+    security: Map<String, Value>,
+    optional_security: BTreeSet<String>,
+}
+
+impl OperationDoc {
+    fn new(path: &str) -> Self {
+        Self {
+            path: path.into(),
+            parameters: Vec::new(),
+            request_body: None,
+            success_response: None,
+            responses: Map::new(),
+            security: Map::new(),
+            optional_security: BTreeSet::new(),
+        }
+    }
+
+    /// Add a request body with a schema for the given content type.
+    pub fn body(&mut self, required: bool, media_type: &str, schema: Value) {
+        self.request_body =
+            Some(json!({"required": required, "content": {media_type: {"schema": schema}}}));
+    }
+
+    pub fn json_body<T: JsonSchema>(&mut self, schemas: &mut Schemas) {
+        self.body(true, "application/json", schemas.input::<T>());
+    }
+
+    pub fn form_body<T: JsonSchema>(&mut self, schemas: &mut Schemas) {
+        self.body(
+            true,
+            "application/x-www-form-urlencoded",
+            schemas.input::<T>(),
+        );
+    }
+
+    /// Describe a single query, path, header or cookie parameter.
+    pub fn parameter(&mut self, location: &str, name: &str, required: bool, schema: Value) {
+        let mut parameter =
+            json!({"name": name, "in": location, "required": required, "schema": schema});
+        if let Some(description) = schema.get("description") {
+            parameter["description"] = description.clone();
+        }
+        // A dependency can consume the same parameter as the handler.
+        if let Some(existing) = self
+            .parameters
+            .iter_mut()
+            .find(|p| p["name"] == name && p["in"] == location)
+        {
+            if required {
+                existing["required"] = json!(true);
+            }
+        } else {
+            self.parameters.push(parameter);
+        }
+    }
+
+    /// Expand a typed struct into named parameters; scalar and tuple path
+    /// extractors use the capture names from the actual route.
+    pub fn parameters<T: JsonSchema>(&mut self, location: &str, name: &str, schemas: &mut Schemas) {
+        let schema = qualify(T::json_schema(&mut schemas.input).into(), "Input");
+        if let Some(fields) = schema.get("properties").and_then(Value::as_object) {
+            for (field, property) in fields {
+                let is_path = location == "path";
+                assert!(
+                    !is_path || captures(&self.path).any(|capture| capture == field),
+                    "path field '{field}' does not match a capture in '{}'",
+                    self.path
+                );
+                let required = is_path
+                    || schema["required"]
+                        .as_array()
+                        .is_some_and(|xs| xs.iter().any(|v| v == field));
+                self.parameter(location, field, required, property.clone());
+            }
+        } else if location == "path" {
+            let names: Vec<_> = captures(&self.path).map(str::to_owned).collect();
+            if let Some(items) = schema.get("prefixItems").and_then(Value::as_array) {
+                assert_eq!(
+                    names.len(),
+                    items.len(),
+                    "path tuple length must match captures in '{}'",
+                    self.path
+                );
+                for (capture, item) in names.iter().zip(items) {
+                    self.parameter(location, capture, true, item.clone());
+                }
+            } else if let [capture] = names.as_slice() {
+                self.parameter(location, capture, true, schema);
+            } else {
+                panic!(
+                    "use a struct or tuple for multiple path captures in '{}'",
+                    self.path
+                );
+            }
+        } else {
+            self.parameter(location, name, true, schema);
+        }
+    }
+
+    pub fn success(&mut self, description: &str, media_type: &str, schema: Value) {
+        self.success_response =
+            Some(json!({"description": description, "content": {media_type: {"schema": schema}}}));
+    }
+
+    pub fn json_response<T: JsonSchema>(&mut self, schemas: &mut Schemas) {
+        self.success(
+            "Successful response",
+            "application/json",
+            schemas.output::<T>(),
+        );
+    }
+
+    pub fn response(&mut self, status: u16, description: &str, media_type: &str, schema: Value) {
+        self.responses.insert(
+            status.to_string(),
+            for_status(
+                json!({
+                    "description": description, "content": {media_type: {"schema": schema}}
+                }),
+                status,
+            ),
+        );
+    }
+
+    pub fn json_error<T: JsonSchema>(
+        &mut self,
+        status: u16,
+        description: &str,
+        schemas: &mut Schemas,
+    ) {
+        self.response(
+            status,
+            description,
+            "application/json",
+            schemas.output::<T>(),
+        );
+    }
+
+    pub fn validation_error(&mut self) {
+        self.response(422, "Validation error", "application/json", json!({
+            "type": "object", "required": ["detail"],
+            "properties": {"detail": {"type": "array", "items": {
+                "type": "object", "required": ["loc", "msg", "type"], "properties": {
+                    "loc": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "integer"}]}},
+                    "msg": {"type": "string"}, "type": {"type": "string"}
+                }
+            }}}
+        }));
+    }
+
+    /// Require a named security scheme. Multiple required schemes on a route are ANDed.
+    pub fn security(&mut self, name: &str, scheme: Value, schemas: &mut Schemas) {
+        self.security_scopes(name, scheme, &[], schemas);
+    }
+
+    /// Require OAuth2/OpenID scopes; repeated requirements accumulate on the same scheme.
+    pub fn security_scopes(
+        &mut self,
+        name: &str,
+        scheme: Value,
+        scopes: &[&str],
+        schemas: &mut Schemas,
+    ) {
+        if let Some(previous) = schemas.security.insert(name.to_owned(), scheme.clone()) {
+            assert_eq!(previous, scheme, "conflicting security scheme '{name}'");
+        }
+        let required = self
+            .security
+            .entry(name)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .expect("scope list");
+        for scope in scopes {
+            if !required.iter().any(|existing| existing == *scope) {
+                required.push(json!(scope));
+            }
+        }
+    }
+}
+
+impl<T> ApiInput for axum::Extension<T> {
+    fn describe_input(_: &str, _: &mut OperationDoc, _: &mut Schemas) {}
+}
+
+impl ApiInput for axum::extract::State<()> {
+    fn describe_input(_: &str, _: &mut OperationDoc, _: &mut Schemas) {}
+}
+
+impl<T: ApiInput> ApiInput for Option<T> {
+    fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas) {
+        let n = op.parameters.len();
+        let has_body = op.request_body.is_some();
+        let required_before: BTreeSet<_> = op.security.keys().cloned().collect();
+        T::describe_input(name, op, schemas);
+        for p in &mut op.parameters[n..] {
+            if p["in"] != "path" {
+                p["required"] = json!(false);
+            }
+        }
+        if !has_body && let Some(body) = &mut op.request_body {
+            body["required"] = json!(false);
+        }
+        op.optional_security.extend(
+            op.security
+                .keys()
+                .filter(|name| !required_before.contains(*name))
+                .cloned(),
+        );
+    }
+}
+
+impl<T: ApiOutput, E: ApiOutput> ApiOutput for Result<T, E> {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
+        T::describe_output(op, schemas);
+        let mut errors = OperationDoc::new(&op.path);
+        E::describe_output(&mut errors, schemas);
+        op.responses.extend(errors.responses);
+    }
+}
+
+impl<T: JsonSchema> ApiOutput for axum::Json<T> {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
+        op.json_response::<T>(schemas);
+    }
+}
+
+macro_rules! opaque_output {
+    ($($ty:ty),+ $(,)?) => {$(
+        impl ApiOutput for $ty {
+            fn describe_output(_: &mut OperationDoc, _: &mut Schemas) {}
+        }
+    )+};
+}
+
+opaque_output!(
+    (),
+    StatusCode,
+    axum::response::Response,
+    std::convert::Infallible
+);
+
+impl ApiOutput for String {
+    fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
+        op.success(
+            "Successful response",
+            "text/plain",
+            json!({"type": "string"}),
+        );
+    }
+}
+
+impl ApiOutput for &str {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
+        String::describe_output(op, schemas);
+    }
+}
+
+impl<T> ApiOutput for axum::response::Html<T> {
+    fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
+        op.success(
+            "Successful response",
+            "text/html",
+            json!({"type": "string"}),
+        );
+    }
+}
+
+impl ApiOutput for bytes::Bytes {
+    fn describe_output(op: &mut OperationDoc, _: &mut Schemas) {
+        op.success("Successful response", "application/octet-stream", json!({}));
+    }
+}
+
+impl<T: ApiOutput> ApiOutput for (StatusCode, T) {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
+        T::describe_output(op, schemas);
+    }
+}
+impl<T: ApiOutput> ApiOutput for (http::HeaderMap, T) {
+    fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas) {
+        T::describe_output(op, schemas);
+    }
+}
+
+macro_rules! opaque_input {
+    ($($ty:ty),+ $(,)?) => {$(
+        impl ApiInput for $ty {
+            fn describe_input(_: &str, _: &mut OperationDoc, _: &mut Schemas) {}
+        }
+    )+};
+}
+opaque_input!(
+    http::HeaderMap,
+    http::Method,
+    http::Uri,
+    axum::extract::OriginalUri
+);

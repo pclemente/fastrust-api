@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="232" viewBox="0 0 1080 232" role="img" aria-labelledby="t d">
+  <title id="t">FastRust API</title><desc id="d">The FastAPI experience, in Rust. A request travels through a typed handler to a documented response.</desc>
+  <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#323c42" stroke-width="1"/></pattern></defs>
+  <rect width="1080" height="232" rx="16" fill="#182329"/>
+  <path d="M625 0h455v232H625z" fill="url(#grid)" opacity=".65"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m49 71 32 30-32 30m36 0h31" stroke="#ffb58e" stroke-width="9"/>
+    <path d="M674 79h65l38 38h68m-67 0-38 39h-66" stroke="#ffac7d" stroke-width="3"/>
+    <path d="M846 117h84l35-38h69m-104 38 35 39h69" stroke="#97d3c0" stroke-width="3"/>
+  </g>
+  <g fill="#172329" stroke="#97d3c0" stroke-width="3"><circle cx="846" cy="117" r="8"/><circle cx="1034" cy="79" r="5"/><circle cx="1034" cy="156" r="5"/></g>
+  <g font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+    <text x="147" y="127" font-size="74" font-weight="720" letter-spacing="-4" fill="#fdf8f1">FastRust <tspan fill="#ffb58e">API</tspan></text>
+    <text x="51" y="181" font-size="26" fill="#d9e0dc">The FastAPI experience, in Rust.</text>
+  </g>
+</svg>

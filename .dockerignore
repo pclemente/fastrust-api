@@ -1,0 +1,10 @@
+.git
+target
+.DS_Store
+**/.DS_Store
+.env
+*.sqlite*
+rust-toolchain.toml
+launch
+_site
+**/__pycache__

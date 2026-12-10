@@ -1,0 +1,35 @@
+[package]
+name = "fastrust-starter"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[features]
+default = ["docs-ui"]
+docs-ui = ["fastrust/docs-ui"]
+lambda = ["dep:lambda_http"]
+
+[dependencies]
+fastrust.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+schemars.workspace = true
+validator.workspace = true
+lambda_http = { version = "1.3.2", default-features = false, features = ["apigw_http"], optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tower-http = { version = "0.6", features = ["trace"] }
+
+serde_json.workspace = true
+
+[dev-dependencies]
+tower.workspace = true
+
+[[bin]]
+name = "starter"
+path = "src/main.rs"
+
+[[bin]]
+name = "bootstrap"
+path = "src/bin/bootstrap.rs"
+required-features = ["lambda"]

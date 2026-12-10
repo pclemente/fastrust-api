@@ -1,0 +1,55 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
+      - run: cargo test -p fastrust-api --no-default-features --locked
+      - run: cargo contract > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
+      - run: cargo build --locked -p fastrust-starter --features lambda --bins
+      - run: python3 scripts/smoke-lambda.py
+      - name: Exercise the interactive docs offline
+        run: |
+          python3 -m venv /tmp/doc-test
+          /tmp/doc-test/bin/pip install playwright==1.65.3 openapi-spec-validator==0.9.0
+          /tmp/doc-test/bin/openapi-spec-validator docs/openapi.json
+          /tmp/doc-test/bin/playwright install --with-deps chromium
+          target/debug/starter &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:8000/health
+          /tmp/doc-test/bin/python scripts/smoke-docs.py
+  kubernetes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t fastrust-api:local .
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: fastrust
+      - run: |
+          kind load docker-image fastrust-api:local --name fastrust
+          kubectl apply -f deploy/kubernetes/app.yaml
+          kubectl rollout status deployment/fastrust-api --timeout=120s
+          kubectl port-forward svc/fastrust-api 18000:80 &
+          tunnel_pid=$!
+          trap 'kill "$tunnel_pid" || true' EXIT
+          curl -sS --retry 15 --retry-connrefused --retry-delay 1 --fail http://127.0.0.1:18000/health
+          response=$(curl -fsS -H 'Content-Type: application/json' -d '{"copies":3}' http://127.0.0.1:18000/quotes)
+          jq -e '.total_cents == 1350 and .currency == "EUR"' <<< "$response"

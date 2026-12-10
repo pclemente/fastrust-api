@@ -1,0 +1,5 @@
+* text=auto
+*.gz binary
+crates/fastrust/assets/** linguist-vendored
+crates/fastrust/assets/licenses/** -whitespace
+docs/openapi.json linguist-generated

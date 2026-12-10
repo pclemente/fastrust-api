@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Print shop HTTP API using the native Rust Lambda runtime.
+Resources:
+  Api:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: provided.al2023
+      Architectures: [arm64]
+      Handler: bootstrap
+      CodeUri: ../../target/lambda/bootstrap/
+      MemorySize: 128
+      Timeout: 5
+      Environment:
+        Variables:
+          AWS_LAMBDA_HTTP_IGNORE_STAGE_IN_PATH: 'true'
+          RUST_LOG: info
+      Events:
+        Http:
+          Type: HttpApi
+Outputs:
+  ApiUrl:
+    Value: !Sub 'https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/'

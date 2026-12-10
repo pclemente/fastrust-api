@@ -1,0 +1,10 @@
+/target/
+.DS_Store
+.env
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.aws-sam/
+/launch/
+/_site/
+__pycache__/

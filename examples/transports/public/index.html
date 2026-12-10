@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastRust · Transports</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; }
+  body { max-width: 38rem; margin: 3rem auto; padding: 0 1rem; }
+  h1 { line-height: 1.2; } h2 { font-size: 1.15rem; margin: 1.7rem 0 .5rem; }
+  output { display:block; min-height:1.6em; margin-top:.5rem; font-family:ui-monospace,monospace; }
+  input,button { font:inherit; } small { display:block; } code { font-size:.93em; }
+</style>
+<header><small>FastRust / Examples</small><h1>Forms, files &amp; live connections</h1>
+<p>Try the handlers in your browser. See the HTTP contract at <a href="/docs">/docs</a>.</p></header>
+<main>
+  <h2>URL-encoded form</h2>
+  <form id="label">
+    <label>Label <input name="name" value="sample" required maxlength="60"></label>
+    <button>Submit</button>
+  </form>
+  <output id="label-result" aria-live="polite"></output>
+  <h2>Multipart upload</h2>
+  <form id="upload">
+    <label>File <input type="file" name="file" required></label>
+    <button>Count bytes</button>
+  </form>
+  <small>The request has a 1 MiB limit. Files are counted, then discarded.</small>
+  <output id="upload-result" aria-live="polite"></output>
+  <h2>Server-sent events</h2>
+  <button id="watch">Watch three steps</button>
+  <output id="steps" aria-live="polite"></output>
+  <h2>WebSocket</h2>
+  <form id="echo">
+    <label>Message <input name="text" value="hello" required></label>
+    <button>Echo</button>
+  </form>
+  <output id="reply" aria-live="polite"></output>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  for (const [id, endpoint] of [["label", "/labels"], ["upload", "/uploads"]]) {
+    el(id).addEventListener("submit", async event => {
+      event.preventDefault();
+      const data = new FormData(event.target);
+      try {
+        const response = await fetch(endpoint, {method:"POST", body:id === "label" ? new URLSearchParams(data) : data});
+        el(id + "-result").textContent = response.status + " " + await response.text();
+      } catch (error) { el(id + "-result").textContent = error.message; }
+    });
+  }
+  el("watch").onclick = () => {
+    el("watch").disabled = true; el("steps").textContent = "";
+    const events = new EventSource("/progress");
+    function stop() { events.close(); el("watch").disabled = false; }
+    events.addEventListener("step", e => {
+      el("steps").textContent += "Step " + e.data + ". ";
+      if (e.data === "3") stop();
+    });
+    events.onerror = () => { el("steps").textContent += "Connection ended."; stop(); };
+  };
+  el("echo").onsubmit = e => {
+    e.preventDefault();
+    const text = new FormData(e.target).get("text");
+    const socket = new WebSocket(new URL("/echo", location.href.replace(/^http/, "ws")));
+    socket.onopen = () => socket.send(text);
+    socket.onmessage = e => { el("reply").textContent = e.data; socket.close(); };
+    socket.onerror = () => { el("reply").textContent = "WebSocket connection failed."; };
+  };
+</script>
+</html>

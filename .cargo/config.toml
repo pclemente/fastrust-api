@@ -1,0 +1,3 @@
+[alias]
+dev = "run --quiet -p fastrust-cli -- dev --package fastrust-starter --bin starter"
+contract = "run --quiet -p fastrust-starter --bin export-openapi"

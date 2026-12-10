@@ -1,0 +1,154 @@
+{
+  "environment": {
+    "system": "macOS-27.2.1-arm64-arm-64bit",
+    "architecture": "arm64",
+    "rust": "rustc 1.95.0 (59807616e 2026-04-14)",
+    "go": "go version go1.26.5 darwin/arm64",
+    "python": "3.12.12",
+    "packages": {
+      "fastapi": "0.167.0",
+      "pydantic": "2.14.4",
+      "pydantic-core": "2.50.5",
+      "starlette": "1.10.0",
+      "uvicorn": "0.56.0",
+      "uvloop": "0.24.0",
+      "httptools": "0.9.0"
+    },
+    "starter_bytes": 3383152,
+    "connections": 16,
+    "trials": 3,
+    "duration_s": 4,
+    "warmup_s": 2,
+    "server_workers": 1,
+    "client_gomaxprocs": 2,
+    "cpu": "Apple M1 Pro",
+    "memory_bytes": 17179869184,
+    "logical_cpus": 8,
+    "post_run_rss_kib": {
+      "rust": 3392,
+      "python": 11952
+    }
+  },
+  "samples": [
+    {
+      "elapsed_s": 4.000794625,
+      "p50_ms": 0.521666,
+      "p95_ms": 1.483791,
+      "req_s": 24817.319884296736,
+      "requests": 99289,
+      "server": "rust",
+      "endpoint": "/runs/42",
+      "trial": 1
+    },
+    {
+      "elapsed_s": 4.003615084,
+      "p50_ms": 1.66425,
+      "p95_ms": 3.365292,
+      "req_s": 8551.521382968194,
+      "requests": 34237,
+      "server": "python",
+      "endpoint": "/runs/42",
+      "trial": 1
+    },
+    {
+      "elapsed_s": 4.002424542,
+      "p50_ms": 2.303834,
+      "p95_ms": 5.33325,
+      "req_s": 5917.663094321492,
+      "requests": 23685,
+      "server": "python",
+      "endpoint": "/quotes",
+      "trial": 1
+    },
+    {
+      "elapsed_s": 4.001711416,
+      "p50_ms": 0.590041,
+      "p95_ms": 2.959333,
+      "req_s": 15417.653495281429,
+      "requests": 61697,
+      "server": "rust",
+      "endpoint": "/quotes",
+      "trial": 1
+    },
+    {
+      "elapsed_s": 4.001052,
+      "p50_ms": 2.232834,
+      "p95_ms": 7.692292,
+      "req_s": 5054.420687359225,
+      "requests": 20223,
+      "server": "python",
+      "endpoint": "/runs/42",
+      "trial": 2
+    },
+    {
+      "elapsed_s": 4.000907167,
+      "p50_ms": 0.648167,
+      "p95_ms": 3.163208,
+      "req_s": 12049.267325577013,
+      "requests": 48208,
+      "server": "rust",
+      "endpoint": "/runs/42",
+      "trial": 2
+    },
+    {
+      "elapsed_s": 4.002206292,
+      "p50_ms": 0.619667,
+      "p95_ms": 3.757792,
+      "req_s": 13605.995300354196,
+      "requests": 54454,
+      "server": "rust",
+      "endpoint": "/quotes",
+      "trial": 2
+    },
+    {
+      "elapsed_s": 4.004472625,
+      "p50_ms": 2.827125,
+      "p95_ms": 11.005625,
+      "req_s": 3743.5641103926887,
+      "requests": 14991,
+      "server": "python",
+      "endpoint": "/quotes",
+      "trial": 2
+    },
+    {
+      "elapsed_s": 4.000469958,
+      "p50_ms": 0.508708,
+      "p95_ms": 1.440916,
+      "req_s": 25314.775779651038,
+      "requests": 101271,
+      "server": "rust",
+      "endpoint": "/runs/42",
+      "trial": 3
+    },
+    {
+      "elapsed_s": 4.003895667,
+      "p50_ms": 2.287792,
+      "p95_ms": 6.539542,
+      "req_s": 5059.572397694048,
+      "requests": 20258,
+      "server": "python",
+      "endpoint": "/runs/42",
+      "trial": 3
+    },
+    {
+      "elapsed_s": 4.008050875,
+      "p50_ms": 3.561417,
+      "p95_ms": 12.805708,
+      "req_s": 2718.777864814403,
+      "requests": 10897,
+      "server": "python",
+      "endpoint": "/quotes",
+      "trial": 3
+    },
+    {
+      "elapsed_s": 4.000874833,
+      "p50_ms": 0.626083,
+      "p95_ms": 2.378792,
+      "req_s": 16599.119635592957,
+      "requests": 66411,
+      "server": "rust",
+      "endpoint": "/quotes",
+      "trial": 3
+    }
+  ]
+}

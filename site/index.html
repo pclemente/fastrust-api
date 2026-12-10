@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="FastRust API brings the FastAPI experience to Rust: typed HTTP handlers, request validation, automatic OpenAPI, and development hot reload.">
+<title>FastRust API · The FastAPI experience, in Rust.</title>
+<style>
+:root{font-family:ui-sans-serif,system-ui,sans-serif;color:#1a292b;background:#faf8f3;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}main{max-width:64rem;margin:auto;padding:clamp(1.3rem,4vw,4rem)}
+nav,footer,.actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}nav{border-bottom:1px solid #ccc8bc;padding-bottom:1rem}
+a{color:#17634d;text-underline-offset:.25em}nav strong{letter-spacing:-.035em;font-size:1.25rem}
+.hero{margin:clamp(3rem,8vw,6rem) 0 2rem}.eyebrow{font:600 .8rem ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:#53615f}
+h1{font-size:clamp(3rem,8vw,6.6rem);line-height:.98;letter-spacing:-.07em;margin:1rem 0;max-width:13ch}h1 em{font-style:normal;color:#966040}p{line-height:1.65;max-width:66ch}.intro{font-size:1.25rem;max-width:52ch;margin:1.5rem 0}
+.actions{justify-content:flex-start}.primary{display:inline-block;padding:.8rem 1rem;border-radius:.35rem;text-decoration:none;background:#1b3a32;color:white;font-weight:650}
+section{border-top:1px solid #ccc8bc;margin-top:3rem;padding-top:1.5rem}h2{letter-spacing:-.04em;font-size:1.8rem}
+pre{overflow:auto;background:#1a282b;color:#e9f0e9;padding:1.2rem;border-radius:.45rem;font-size:.94rem;line-height:1.7}code{font-family:ui-monospace,Menlo,monospace}
+footer{border-top:1px solid #ccc8bc;margin-top:4rem;padding-top:1rem;font-size:.85rem}
+</style></head><body><main>
+<nav><strong>FastRust API</strong><a href="https://github.com/pclemente/fastrust-api">Source on GitHub ↗</a></nav>
+<div class="hero"><span class="eyebrow">Rust · HTTP · OpenAPI 3.1</span><h1>The FastAPI experience, <em>in Rust.</em></h1>
+<p class="intro">Write a typed handler. Validate the request and generate its API reference from the same Rust model. Run it in Kubernetes or AWS Lambda.</p>
+<div class="actions"><a class="primary" href="reference.html">Explore the sample API →</a><a href="https://github.com/pclemente/fastrust-api#try-it">Run it locally</a></div></div>
+<section><h2>Try a real request</h2><p>The print shop example prices a run in euro cents. Start it with <code>cargo dev</code>, open <code>/docs</code>, and change the price while the server is running.</p>
+<pre><code>curl localhost:8000/quotes -H 'Content-Type: application/json' \
+  -d '{"copies":3}'
+
+{"total_cents":1350,"currency":"EUR"}</code></pre>
+<p><a href="openapi.json">Download the example contract</a> · <a href="https://github.com/pclemente/fastrust-api/blob/main/docs/migration.md">Migrate a FastAPI route</a> · <a href="https://github.com/pclemente/fastrust-api/blob/main/docs/performance.md">Read the benchmark</a></p></section>
+<footer><span>Built by Pablo Clemente Pérez · MIT</span><span>Inspired by <a href="https://fastapi.tiangolo.com/">FastAPI</a>, created by <a href="https://github.com/tiangolo">Sebastián Ramírez</a>.</span></footer>
+</main></body></html>
