@@ -457,6 +457,7 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "matchit",
  "percent-encoding",
  "schemars",
  "serde",

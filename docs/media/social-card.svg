@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+<title id="title">FastRust API</title><desc id="desc">The FastAPI experience, in Rust. Typed handlers, automatic OpenAPI, and hot reload.</desc>
+<defs><pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#38464b" stroke-width="1"/></pattern></defs>
+<rect width="1200" height="630" fill="#182329"/><rect x="745" width="455" height="630" fill="url(#grid)" opacity=".55"/>
+<path d="M65 71h48" stroke="#ffb58e" stroke-width="5"/>
+<g font-family="Arial,Helvetica,sans-serif">
+<text x="131" y="79" font-size="24" letter-spacing="2" font-weight="bold" fill="#d9e0dc">OPEN SOURCE  /  RUST</text>
+<text x="59" y="244" font-size="112" letter-spacing="-6" font-weight="bold" fill="#fbf7f1">FastRust <tspan fill="#ffb58e">API</tspan></text>
+<text x="65" y="327" font-size="43" letter-spacing="-1.3" fill="#e1e8e4">The FastAPI experience, in Rust.</text>
+<text x="67" y="537" font-size="26" fill="#cddad4">Typed handlers  ·  OpenAPI  ·  Hot reload</text>
+<text x="68" y="583" font-size="21" fill="#a6bcaf">github.com/pclemente/fastrust-api</text></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+<path d="M815 218h48l52 64h54m-54 0-52 64h-48" stroke="#eda982"/><path d="M969 282h35l59-64h72m-131 64 59 64h72" stroke="#a0d8c1"/></g>
+<g fill="#182329" stroke="#a0d8c1" stroke-width="3"><circle cx="969" cy="282" r="9"/><circle cx="1135" cy="218" r="6"/><circle cx="1135" cy="346" r="6"/></g>
+</svg>

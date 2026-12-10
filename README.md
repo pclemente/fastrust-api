@@ -88,7 +88,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 | Validate a model, including partial updates | [Request and response models](docs/validation.md) |
 | Authenticate a request | [Bearer, Basic, API keys, and OAuth2 scopes](docs/security.md) |
 | Stream events, handle uploads or open a WebSocket | [Transport examples and browser playground](examples/transports) |
-| Run on Lambda or roll out to Kubernetes | [Deployment guide](docs/deployment.md) |
+| Share dependencies, add middleware, or generate a client | [Beyond a single router](docs/advanced.md) |
+| Run on Lambda or roll out to Kubernetes | [Deployment guide](docs/deployment.md) and [Linux release binaries](docs/release-artifacts.md) |
 | Evaluate speed on my own machine | [Reproducible HTTP comparison](docs/performance.md) |
 | Have an AI agent change an endpoint | [Contributor instructions](AGENTS.md) and the [checked-in OpenAPI contract](docs/openapi.json) |
 

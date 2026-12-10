@@ -32,6 +32,8 @@ fastrust-macros = { version = "0.1.0", path = "../fastrust-macros" }
 form_urlencoded = "1"
 http = "1"
 http-body = "1"
+# Use the same routing grammar as axum for alternate-slash lookup.
+matchit = "=0.8.4"
 percent-encoding = "2"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }

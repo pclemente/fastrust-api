@@ -12,7 +12,7 @@ use sqlx::SqlitePool;
 use std::{future::Future, io};
 use tokio::net::TcpListener;
 
-#[get("/database-version")]
+#[get("/database-version", responses = [(503, HttpError)])]
 async fn version(Extension(pool): Extension<SqlitePool>) -> Result<String, HttpError> {
     sqlx::query_scalar("SELECT sqlite_version()")
         .fetch_one(&pool).await
@@ -103,7 +103,7 @@ use fastrust::{axum::{Router, response::Html}, extra::HttpError, http::StatusCod
 use minijinja::{Environment, context};
 use std::sync::Arc;
 
-#[get("/welcome/{name}")]
+#[get("/welcome/{name}", responses = [(500, HttpError)])]
 async fn welcome(
     Path(name): Path<String>,
     Extension(env): Extension<Arc<Environment<'static>>>,

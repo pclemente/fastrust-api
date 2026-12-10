@@ -8,14 +8,14 @@ Apple M1 Pro (8 cores, 16 GiB), macOS 27.2.1. Rust 1.95.0; Python 3.12.12; FastA
 
 | Endpoint | Server | Requests/s | Range, requests/s | p50 (ms) | p95 (ms) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `GET /runs/42` | FastRust API | 24,817 | 12,049–25,315 | 0.522 | 1.484 |
-| `GET /runs/42` | FastAPI | 5,060 | 5,054–8,552 | 2.233 | 6.540 |
-| `POST /quotes` | FastRust API | 15,418 | 13,606–16,599 | 0.620 | 2.959 |
-| `POST /quotes` | FastAPI | 3,744 | 2,719–5,918 | 2.827 | 11.006 |
+| `GET /runs/42` | FastRust API | 35,355 | 33,990–36,860 | 0.408 | 0.898 |
+| `GET /runs/42` | FastAPI | 10,381 | 10,247–10,476 | 1.346 | 2.677 |
+| `POST /quotes` | FastRust API | 31,605 | 28,525–37,343 | 0.436 | 1.071 |
+| `POST /quotes` | FastAPI | 9,288 | 8,714–9,554 | 1.499 | 3.023 |
 
-The stripped Rust starter was 3,383,152 bytes (3.23 MiB) with the offline documentation included. That is the executable on this Mac, not a container image or a Lambda deployment package.
+The stripped Rust starter was 3,482,624 bytes (3.32 MiB) with the offline documentation included. That is the executable on this Mac, not a container image or a Lambda deployment package.
 
-This was a busy development machine. Rust GET throughput varied by more than a factor of two across three runs. The results describe these small HTTP handlers and this setup; they do not measure database work, TLS, cold starts, idle memory guarantees, or either framework on Kubernetes. [Raw measurements and environment](../benchmarks/sample-m1-pro.json).
+This was a shared development machine. The spread between trials reflects background load as well as the servers and client. The results describe these small HTTP handlers and this setup; they do not measure database work, TLS, cold starts, idle memory guarantees, or either framework on Kubernetes. [Raw measurements and environment](../benchmarks/sample-m1-pro.json).
 
 ## Reproduce
 

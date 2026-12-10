@@ -32,6 +32,8 @@ For a real cluster, push your own image to a registry, replace the local image t
 
 ## AWS Lambda
 
+To deploy a prebuilt ARM64 bootstrap, follow the [release archive instructions](release-artifacts.md).
+
 Build for the architecture and runtime in the
 [SAM template](../deploy/lambda/template.yaml). Install
 [Cargo Lambda](https://www.cargo-lambda.info/guide/installation.html) and the

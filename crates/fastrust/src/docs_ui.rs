@@ -7,6 +7,15 @@ use axum::{
 };
 use bytes::Bytes;
 
+pub(crate) const SWAGGER_ASSETS: &[&str] = &[
+    "/_fastrust/swagger-init.js",
+    "/_fastrust/oauth2-redirect.html",
+    "/_fastrust/oauth2-redirect.js",
+    "/_fastrust/swagger-ui.css",
+    "/_fastrust/swagger-ui-bundle.js",
+];
+pub(crate) const REDOC_ASSET: &str = "/_fastrust/redoc.standalone.js";
+
 const SWAGGER_INIT: &str = r##"const config=document.getElementById("swagger-ui").dataset;SwaggerUIBundle({url:config.schema,dom_id:"#swagger-ui",deepLinking:true,oauth2RedirectUrl:new URL(config.oauth,document.baseURI).href,validatorUrl:null,queryConfigEnabled:false});"##;
 
 // Paths have been validated as static, unreserved URL characters. Build relative

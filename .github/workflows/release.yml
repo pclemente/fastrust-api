@@ -1,0 +1,100 @@
+name: Release binaries
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  build:
+    name: Linux ${{ matrix.arch }} (musl)
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install the native musl toolchain
+        run: |
+          test "$(uname -m)" = "$ARCH"
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends musl-tools zip unzip
+          rustup target add "$TARGET"
+      - name: Build the tagged workspace
+        run: |
+          cargo build --locked --release --target "$TARGET" -p fastrust-cli --bin fastrust
+          cargo build --locked --release --target "$TARGET" -p fastrust-starter --features lambda --bin starter --bin bootstrap
+      - name: Package and test the shipped binaries
+        run: |
+          set -euo pipefail
+          out="$PWD/dist"
+          native="target/$TARGET/release"
+          stage=$(mktemp -d)
+          mkdir -p "$out" "$stage/bin" "$stage/lambda" "$stage/check-bin" "$stage/check-lambda"
+          install -m 755 "$native/fastrust" "$native/starter" "$stage/bin/"
+          install -m 755 "$native/bootstrap" "$stage/lambda/bootstrap"
+          for bundle in "$stage/bin" "$stage/lambda"; do
+            mkdir "$bundle/licenses"
+            install -m 644 LICENSE "$bundle/licenses/fastrust-MIT"
+            install -m 644 crates/fastrust/assets/licenses/* "$bundle/licenses/"
+          done
+          tar -czf "$out/fastrust-api-linux-$ARCH.tar.gz" -C "$stage/bin" fastrust starter licenses
+          (cd "$stage/lambda" && zip -X -9 -r "$out/fastrust-api-lambda-$ARCH.zip" bootstrap licenses)
+
+          tar -xzf "$out/fastrust-api-linux-$ARCH.tar.gz" -C "$stage/check-bin"
+          unzip -q "$out/fastrust-api-lambda-$ARCH.zip" -d "$stage/check-lambda"
+          "$stage/check-bin/fastrust" --help
+          python3 scripts/smoke-lambda.py "$stage/check-lambda/bootstrap"
+          LISTEN_ADDR=127.0.0.1:18765 "$stage/check-bin/starter" &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:18765/health
+          curl -fsS -H 'Content-Type: application/json' -d '{"copies":3}' http://127.0.0.1:18765/quotes |
+            jq -e '.total_cents == 1350 and .currency == "EUR"'
+          (cd "$out" && sha256sum "fastrust-api-linux-$ARCH.tar.gz" "fastrust-api-lambda-$ARCH.zip" > "fastrust-api-$ARCH.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+
+  upload:
+    name: Attach verified archives
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Upload to the published release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          sha256sum --check fastrust-api-x86_64.sha256
+          sha256sum --check fastrust-api-aarch64.sha256
+          gh release upload --repo "$GITHUB_REPOSITORY" --clobber -- "$RELEASE_TAG" ./*.tar.gz ./*.zip ./*.sha256

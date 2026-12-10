@@ -109,6 +109,7 @@ pub struct FastRust {
     servers: Vec<String>,
     transforms: Vec<Transform>,
     docs: bool,
+    redirect_slashes: bool,
     openapi_url: Option<String>,
     docs_url: Option<String>,
     redoc_url: Option<String>,
@@ -124,6 +125,7 @@ impl FastRust {
             servers: Vec::new(),
             transforms: Vec::new(),
             docs: true,
+            redirect_slashes: true,
             openapi_url: Some("/openapi.json".into()),
             docs_url: Some("/docs".into()),
             redoc_url: Some("/redoc".into()),
@@ -155,6 +157,14 @@ impl FastRust {
     /// Building or exporting the schema explicitly with [`Self::openapi`] still works.
     pub fn docs(mut self, enabled: bool) -> Self {
         self.docs = enabled;
+        self
+    }
+
+    /// Issue a 307 when a request only differs from a known route by its trailing
+    /// slash. Exact routes take precedence. Disable this to provide your own
+    /// fallback when combining independent routers.
+    pub fn redirect_slashes(mut self, enabled: bool) -> Self {
+        self.redirect_slashes = enabled;
         self
     }
 
@@ -263,9 +273,30 @@ impl FastRust {
     /// Consume the builder, generating the contract once and returning an axum service.
     pub fn into_router(self) -> Router {
         let mut router = Router::new();
+        let mut known_paths = HashSet::new();
+        if self.redirect_slashes {
+            known_paths.extend(self.routes.iter().map(|r| r.path.clone()));
+        }
         if self.docs
             && let Some(openapi_url) = &self.openapi_url
         {
+            if self.redirect_slashes {
+                known_paths.insert(openapi_url.clone());
+                #[cfg(feature = "docs-ui")]
+                {
+                    known_paths.extend(self.docs_url.iter().chain(&self.redoc_url).cloned());
+                    if self.docs_url.is_some() {
+                        known_paths.extend(
+                            crate::docs_ui::SWAGGER_ASSETS
+                                .iter()
+                                .map(|s| (*s).to_owned()),
+                        );
+                    }
+                    if self.redoc_url.is_some() {
+                        known_paths.insert(crate::docs_ui::REDOC_ASSET.into());
+                    }
+                }
+            }
             let schema =
                 Bytes::from(serde_json::to_vec(&self.openapi()).expect("serialize OpenAPI JSON"));
             router = router.route(
@@ -287,6 +318,9 @@ impl FastRust {
         }
         for route in self.routes {
             router = router.route(&route.path, route.handler);
+        }
+        if self.redirect_slashes && !known_paths.is_empty() {
+            router = crate::slash::with_redirects(router, known_paths);
         }
         router
     }

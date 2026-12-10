@@ -13,6 +13,7 @@ pub mod extra;
 pub mod input;
 mod openapi;
 pub mod security;
+mod slash;
 #[cfg(feature = "json-lines")]
 pub mod stream;
 #[cfg(feature = "json-lines")]
