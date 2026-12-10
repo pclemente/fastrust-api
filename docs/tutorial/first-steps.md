@@ -87,6 +87,6 @@ To try an optimized build, stop the watcher with Ctrl+C and run:
 fastrust run
 ```
 
-This uses Cargo's release profile and starts the same server without a watcher. Repeat the curl request above to check it. If your own workspace has several runnable binaries, [select a package and binary explicitly](../troubleshooting.md#which-application-will-the-cli-start).
+This uses Cargo's release profile and starts the same server without a watcher. The first release build recompiles dependencies with optimizations, so wait for Cargo's `Running` line before repeating the curl request. If your own workspace has several runnable binaries, [select a package and binary explicitly](../troubleshooting.md#which-application-will-the-cli-start).
 
 Continue to [Model a request](request-models.md).
