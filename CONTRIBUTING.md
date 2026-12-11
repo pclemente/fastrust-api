@@ -29,3 +29,22 @@ python3 -m venv /tmp/fastrust-manual
 Open `http://127.0.0.1:8080/fastrust-api/guide/`. The published site includes the searchable
 manual, Rust API reference, sample HTTP reference and downloadable contract.
 [Verification guide](docs/verification.md).
+
+## Choosing a release version
+
+Use the smallest version change that describes what people using the framework
+will see. The framework, macros and CLI ship together.
+
+| Change since the last release | Version to bump |
+| --- | --- |
+| Documentation, an example, or a fix that preserves the public Rust and HTTP contracts | Patch, e.g. `0.2.0 → 0.2.1` |
+| A new public feature, such as an extractor or a CLI command | Minor, e.g. `0.2.1 → 0.3.0` |
+| A breaking change to a public Rust interface, CLI behavior, or wire contract | Before 1.0, bump the minor version and include migration notes. From 1.0 onward, bump the major version. |
+
+For a release, update the workspace version, the framework's macro dependency,
+both Cargo lockfiles and the Git tags in the install instructions. Leave the
+starter's OpenAPI `info.version` alone unless its own API changes. Once CI passes
+on the release commit, create a new annotated `vX.Y.Z` tag there and publish a
+GitHub release with the starter's `docs/openapi.json`. Publishing starts the
+[workflow](.github/workflows/release.yml) that tests and attaches the Linux
+binaries and Lambda packages. Never move an existing release tag.

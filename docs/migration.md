@@ -69,7 +69,7 @@ files belong to the chosen database.
 ## Using the watcher in your own project
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.0 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.1 fastrust-cli --locked
 fastrust dev --package my-app --bin my-server
 ```
 

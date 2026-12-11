@@ -1,38 +1,60 @@
-<p align="center"><img src="docs/media/wordmark.svg" width="100%" alt="FastRust API — The FastAPI experience, in Rust."></p>
+# ![FastRust API — The FastAPI experience, in Rust.](docs/media/wordmark.svg)
 
-[![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Sample HTTP API](https://pclemente.github.io/fastrust-api/reference.html) · [Migration guide](docs/migration.md) · [Compatibility](docs/compatibility.md)
+[![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Browse the sample API](https://pclemente.github.io/fastrust-api/reference.html) · [Releases](https://github.com/pclemente/fastrust-api/releases)
 
-Write a typed Rust handler. Get request validation, an OpenAPI 3.1 contract, and
-interactive docs from the same types. Run the router as a small HTTP service in
-Kubernetes or pass it to the native AWS Lambda runtime.
+**FastRust API is a Rust web framework for building typed HTTP APIs.** Write a handler, put the rules on the request type, and get a running endpoint, field-level validation, an OpenAPI 3.1 contract, and interactive docs. The same routes can serve traffic in a Kubernetes pod or handle an API Gateway request in AWS Lambda.
 
-What I like about FastAPI is the short distance between writing an endpoint
-and trying it in a browser. I wanted to keep that when moving an API to Rust.
-FastRust API builds on axum, Serde, Schemars and validator. If you already use
-Tower middleware or have a SQLx pool, bring them along.
+What I like about FastAPI is the distance between an idea and a request I can try: write the model, open `/docs`, send the request, change the handler, try again. I wanted to keep that loop when moving a service to Rust. FastRust builds on axum, Serde, Schemars and validator. When you need a SQLx pool or a Tower middleware layer, you can use them directly.
 
-### Try it
+[Try the starter](#try-the-starter) · [Write your own endpoint](#write-your-own-endpoint) · [Migrate from FastAPI](#migrate-from-fastapi) · [Deploy](#deploy-the-same-routes) · [Performance](#performance)
 
-With [Rust installed](https://rustup.rs/):
+## Try the starter
+
+With [Rust 1.95 or later](https://rustup.rs/) installed, run:
 
 ```sh
-git clone https://github.com/pclemente/fastrust-api
+git clone --branch v0.2.1 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
 
-Open **[localhost:8000/docs](http://localhost:8000/docs)** and try
-`POST /quotes`. Leave the server running, change the unit price in
-[the handler](examples/starter/src/lib.rs), save, and send the request again.
-The watcher rebuilds and restarts the server. If a change doesn't compile,
-the last good build keeps serving while you fix it.
+Open **[localhost:8000/docs](http://localhost:8000/docs)**, expand `POST /quotes`, and choose **Try it out**. The starter is a print shop. A copy costs 450 euro cents, and a run accepts 1–100 copies. From a second terminal:
 
 ```sh
-curl -s localhost:8000/quotes -H 'Content-Type: application/json' -d '{"copies":3}'
+curl -sS localhost:8000/quotes -H 'Content-Type: application/json' -d '{"copies":3}'
 # {"total_cents":1350,"currency":"EUR"}
 ```
 
-### One endpoint, one contract
+Change `copies` to `0` and the server returns **422** before the handler runs:
+
+```json
+{"detail":[{"loc":["body","copies"],"msg":"Input should be greater than or equal to 1","type":"greater_than_equal","ctx":{"ge":1}}]}
+```
+
+Now change `450` to `500` in [the handler](examples/starter/src/lib.rs) and save. After the rebuild, the same three copies cost 1500 cents. If the change doesn't compile, the watcher leaves the last working server up while you fix it.
+
+| Open | What you get |
+| --- | --- |
+| [`/docs`](http://localhost:8000/docs) | Swagger UI to inspect inputs and send requests |
+| [`/redoc`](http://localhost:8000/redoc) | ReDoc to read operations and schemas |
+| [`/openapi.json`](http://localhost:8000/openapi.json) | The contract a client generator or CI job can consume |
+
+Both viewers ship with the server and work without a CDN. Stop the starter with Ctrl+C before running another example on port 8000.
+
+## Write your own endpoint
+
+From a directory **outside** the framework checkout, create an empty binary with `cargo new print-shop`, then `cd print-shop`. Replace the empty `[dependencies]` section in its `Cargo.toml` with:
+
+```toml
+[dependencies]
+fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.1" }
+serde = { version = "1", features = ["derive"] }
+schemars = "1"
+validator = { version = "0.20", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+```
+
+The package is `fastrust-api`; the dependency alias you import is `fastrust`. Put this complete program in `src/main.rs`:
 
 ```rust
 use fastrust::prelude::*;
@@ -63,55 +85,78 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-Send `{"copies":0}` and the handler never runs. The response is `422` and
-points to `["body","copies"]`. The same minimum and maximum appear in
-[/openapi.json](docs/openapi.json), Swagger UI at `/docs`, and ReDoc at
-`/redoc`. Both viewers ship locally; they work without a CDN.
+Run `cargo run` and repeat the curl request above. `ValidatedJson` reads the body and checks the field rule. The allowed range appears in OpenAPI, the doc comment becomes the operation summary, and only fields on `Quote` go back to the caller. You can add private fields to an internal model without exposing them through this response.
 
-To use the tagged GitHub release in your own crate:
+For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the CLI once and start the watcher from your application's directory:
 
-```toml
-[dependencies]
-fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.0" }
-serde = { version = "1", features = ["derive"] }
-schemars = "1"
-validator = { version = "0.20", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+```sh
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.1 fastrust-cli --locked
+fastrust dev
 ```
 
-### Pick a starting point
+`cargo dev` is the shortcut in **this repository**. The installed `fastrust dev` finds a single-binary project on its own. Use `fastrust run` to try an optimized build without the watcher. The [five-part tutorial](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/) continues through path and query inputs, errors, HTTP tests, and persistence.
 
-| I want to… | Start here |
+## Migrate from FastAPI
+
+Start with an endpoint whose clients you know. Save one successful request, one rejection, and its OpenAPI operation. Port the handler, replay those requests, then compare the responses and schema before switching traffic.
+
+| What you use in FastAPI | What you write in Rust |
 | --- | --- |
-| Build my first Rust API from an empty project | [First steps](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/), from installation to a working request |
-| Move an existing FastAPI route | [Python and Rust side by side](docs/migration.md) |
-| Connect a database | [Working SQLx posts service](examples/posts), with a pool, parameterized queries, and real SQLite tests |
-| Validate a model, including partial updates | [Request and response models](docs/validation.md) |
-| Authenticate a request | [Security schemes](docs/security.md) or [verify a signed JWT and require a scope](docs/jwt.md) |
-| Stream events, handle uploads or open a WebSocket | [Transport examples and browser playground](examples/transports) |
-| Share a dependency or queue work after a response | [App, router and route dependencies](docs/scoped-dependencies.md) |
-| Use middleware, generate a client or trace a request | [Advanced guide](docs/advanced.md) and [GraphQL and OpenTelemetry](docs/observability.md) |
-| Run on Lambda or roll out to Kubernetes | [Deployment guide](docs/deployment.md) and [Linux release binaries](docs/release-artifacts.md) |
-| Evaluate speed on my own machine | [Reproducible HTTP comparison](docs/performance.md) |
-| Have an AI agent change an endpoint | [Contributor instructions](AGENTS.md) and the [checked-in OpenAPI contract](docs/openapi.json) |
+| Pydantic `BaseModel` and `Field(ge=1, le=100)` | A Serde struct with `JsonSchema` and `Validate`; the same range goes on its field. [Model validation](docs/validation.md) |
+| `APIRouter` and `Depends` | Group routes with `ApiRouter`. Use `Extension<T>` for an application service and `Depends<T>` to reuse an extracted value within one request. [Dependencies and overrides](docs/scoped-dependencies.md) |
+| `response_model` and `HTTPException` | Return a public output struct or a typed `HttpError`. Declare alternate status codes on the route so clients can discover them. [HTTP responses](docs/http-responses.md) |
+| `TestClient` | Send an HTTP request to the router with Tower's `oneshot` and assert on the status and JSON. [A complete test](examples/guide/tests/tutorial.rs) |
 
-The types give an AI coding agent the same feedback a maintainer gets: the
-compiler checks the handler, an HTTP test checks what a caller sees, and
-`cargo contract` shows the schema diff. If an agent changes a required field
-or a response status, the pull request has something concrete to review.
+One migration detail that matters: Pydantic's ordinary integer field can accept `{"copies":"3"}`. The Rust handler above rejects it because the JSON value is a string. If existing clients rely on that spelling, the optional [boolean and integer adapters](docs/validation.md#port-a-field-that-accepted-flexible-booleans-or-integers) let you opt in **per field**. The [compatibility guide](docs/compatibility.md) and [index of 108 FastAPI topics](docs/feature-index.md) distinguish framework features, integrations, and behavior that needs an explicit port.
 
-The [test guide](https://pclemente.github.io/fastrust-api/guide/verification/) shows how to run the real FastAPI comparison, binary and browser checks yourself.
+## Go beyond a single handler
 
-This is an early independent framework. Read the [compatibility notes](docs/compatibility.md)
-before migrating a service that depends on Python coercion, a custom Pydantic
-validator, or ASGI middleware.
+**A database.** The [posts service](examples/posts/src/lib.rs) revisits my [PyCon FastAPI example](https://github.com/pclemente/pycon-fastapi-example). It opens a SQLx pool at startup, passes it to handlers, and increments a post's likes with one SQL statement. It uses SQLite so you can try it without starting a database server; the original uses MongoDB. From the framework checkout, start it with `cargo run -p fastrust-posts`, then use a second terminal:
 
-### Credit
+```sh
+curl -i localhost:8000/v1/posts -H 'Content-Type: application/json' \
+  -d '{"title":"Opening night","author":"Ada"}'
+curl -sS 'localhost:8000/v1/posts?limit=1'
+```
 
-[Sebastián Ramírez (@tiangolo)](https://github.com/tiangolo) created
-[FastAPI](https://fastapi.tiangolo.com/). Its approach to type-driven validation,
-automatic documentation and a quick edit–reload loop inspired this project.
-FastRust API is independently maintained and is not an official FastAPI port.
+The create call returns 201. The [database tutorial](docs/tutorial/database.md) explains the pool and the [HTTP tests](examples/posts/tests/api.rs) exercise the actual database.
 
-[MIT license](LICENSE). The bundled documentation viewers retain their
-[upstream licenses and notices](crates/fastrust/assets/licenses).
+| If your service needs… | Working example or guide |
+| --- | --- |
+| Authentication and authorization | [Verify a signed JWT](docs/jwt.md) and distinguish a missing identity (401) from a missing scope (403). [Other security schemes](docs/security.md) cover Basic, bearer and API keys. |
+| Forms, file uploads, SSE or WebSockets | [Run the transport playground](examples/transports/README.md). The upload example reads chunks as they arrive; the WebSocket example includes a real handshake test. |
+| PATCH requests | [Partial updates](docs/validation.md#partial-updates) distinguish a missing field, an explicit null, and a replacement value. |
+| Middleware, startup and shutdown | [Use the underlying axum router](docs/advanced.md) to add Tower layers, initialize state and drain requests before closing a pool. |
+| Short background work or outbound events | [Share an ordered task queue](docs/scoped-dependencies.md) between dependencies and handlers, or describe a webhook. Use a durable queue for work that must survive a restart. |
+| Tracing or GraphQL | [Mount a GraphQL service and export HTTP spans](docs/observability.md). Neither integration adds dependencies to the default build. |
+
+## Deploy the same routes
+
+**Kubernetes.** The [Dockerfile](Dockerfile) builds the starter into a scratch image and runs it as a non-root user. The [manifest](deploy/kubernetes/app.yaml) runs two replicas, checks `/health` before sending traffic, and waits for a replacement before taking an old pod down. CI rolls the image into a Kubernetes cluster and sends a quote through its Service.
+
+**AWS Lambda.** The [native entry point](examples/starter/src/bin/bootstrap.rs) passes the same router to the Lambda HTTP runtime for API Gateway v2. [Releases](https://github.com/pclemente/fastrust-api/releases) include the starter as Linux binaries and Lambda ZIPs for x86-64 and ARM64, with checksums. Build your own binary after adding routes. The [deployment guide](docs/deployment.md) covers both targets and shows how to invoke the bootstrap locally without an AWS account.
+
+Only `docs-ui` is enabled by default in the framework crate. Set `default-features = false` to leave the two viewers out of the binary while keeping `/openapi.json`. Multipart, WebSockets, JSON Lines, additional model types, and field coercion are separate [Cargo features](crates/fastrust/Cargo.toml).
+
+## Performance
+
+In the published [v0.1.0 benchmark](docs/performance.md), the validated quote endpoint served a median **31,605 requests/s** in FastRust API and **9,288 requests/s** in FastAPI on the same M1 Pro, with one server worker each. That's three local trials of an in-memory handler. It doesn't measure a database query, a Lambda cold start, or performance on your cluster. The [runner](benchmarks/run.py) and [raw results](benchmarks/sample-m1-pro.json) are available so you can repeat the comparison with a route that matters to you.
+
+## Review an API change
+
+For a contributor or an AI coding agent, the unit of work is a request: what should the caller send, what should come back, and what should appear in OpenAPI? The [Rust working agreements](AGENTS.md) explain how to keep a change small and test it. For a change to the starter, run these from the framework checkout:
+
+```sh
+cargo build --locked -p fastrust-starter --features lambda --bin bootstrap
+python3 scripts/smoke-lambda.py
+cargo contract > docs/openapi.json
+git diff -- docs/openapi.json
+```
+
+The smoke check sends a quote to the compiled bootstrap through a local Lambda Runtime API. A renamed field or newly required input is visible in the schema diff. The [comparison suite](conformance/README.md) also sends the same requests to real FastAPI and FastRust servers. See [what is tested](docs/verification.md) for the browser, generated client, database and deployment checks, and [Contributing](CONTRIBUTING.md) for the full contributor workflow and release policy.
+
+## Credit and license
+
+[Sebastián Ramírez (@tiangolo)](https://github.com/tiangolo) created [FastAPI](https://fastapi.tiangolo.com/). Its approach to typed validation, automatic documentation and the edit–reload loop inspired FastRust API. This is an independent project.
+
+FastRust API is [MIT licensed](LICENSE). The bundled documentation viewers retain their [upstream licenses and notices](crates/fastrust/assets/licenses).

@@ -704,7 +704,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fastrust-api"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ctrlc",
  "nix",
@@ -743,7 +743,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-conformance"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "fastrust-api",
  "schemars",
@@ -754,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-guide"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "fastrust-api",
  "minijinja",
@@ -770,7 +770,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-identity"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ed25519-dalek",
  "fastrust-api",
@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-macros"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-posts"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "fastrust-api",
@@ -810,7 +810,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-starter"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "fastrust-api",
@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "fastrust-transports"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "fastrust-api",

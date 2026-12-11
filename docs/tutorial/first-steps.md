@@ -12,7 +12,7 @@ From a directory where you want to create the project:
 ```sh
 cargo new hello-api
 cd hello-api
-cargo add --git https://github.com/pclemente/fastrust-api --tag v0.2.0 fastrust-api --rename fastrust
+cargo add --git https://github.com/pclemente/fastrust-api --tag v0.2.1 fastrust-api --rename fastrust
 cargo add serde --features derive
 cargo add schemars@1
 cargo add tokio@1 --features macros,rt-multi-thread,net
@@ -75,7 +75,7 @@ ReDoc is at `/redoc`; the JSON contract is at `/openapi.json`.
 Stop the server with Ctrl+C to free port 8000. Install the CLI once, then start it from the `hello-api` directory:
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.0 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.1 fastrust-cli --locked
 fastrust dev
 ```
 

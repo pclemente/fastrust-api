@@ -26,6 +26,8 @@ example with an HTTP test and point to the matching OpenAPI operation.
 - For a FastAPI compatibility claim, add a request and expected outcome to
   [the comparison suite](conformance/README.md). If the frameworks disagree
   by design, state which client behavior changes in the migration guide.
+- Use a patch version for small releases: documentation, example updates and
+  compatible fixes. See [choosing a release version](CONTRIBUTING.md#choosing-a-release-version).
 
 Before handing over a change:
 
