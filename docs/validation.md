@@ -123,7 +123,7 @@ struct Filters {
 
 For large IDs, send an integer token or a decimal string. Floating-point tokens are converted only up to an absolute value of `2^53−1`. A float such as `9007199254740993.0` may already have rounded to a different ID before validation. FastRust rejects it even though Python can accept the rounded value. The optional feature enables serde_json's correctly rounded decimal parser. Repeated values for a scalar query field are rejected; use a vector when multiple values make sense.
 
-OpenAPI publishes different input and output schemas. An input field has `anyOf` branches for strings and the supported native representations; the integer branch states its bounds. An output field is always a boolean or integer. The string pattern describes lexical syntax; checking the parsed integer's bounds and distinguishing a floating JSON token from an integer token happen at runtime. Pydantic's default schema typically advertises only the canonical field type. The [scalar oracle](../crates/fastrust/tests/fixtures/input-oracle/coerce.py) records the behavior of the pinned FastAPI/Pydantic application for 120 JSON and query examples.
+OpenAPI publishes different input and output schemas. An input field has `anyOf` branches for strings and the supported native representations; the integer branch states its bounds. An output field is always a boolean or integer. The string pattern describes lexical syntax; checking the parsed integer's bounds and distinguishing a floating JSON token from an integer token happen at runtime. Pydantic's default schema typically advertises only the canonical field type. The [scalar oracle](../conformance/oracles/coercion.py) records the behavior of the pinned FastAPI/Pydantic application for 120 JSON and query examples.
 
 ## When porting a Pydantic model
 
@@ -135,4 +135,4 @@ OpenAPI publishes different input and output schemas. An input field has `anyOf`
 * Malformed JSON and invalid model values receive 422 with different error codes. A wrong content type receives 415; an oversized body receives 413. An invalid `ValidatedJson<T>` **response** receives a generic JSON 500 without model contents. Starlette’s default 500 uses plain text.
 * A limit on field length is applied after parsing. Bound the total body size separately with axum's `DefaultBodyLimit`.
 
-The [reference app and fixtures](../crates/fastrust/tests/fixtures/input-oracle/generate.py) reproduce request examples with FastAPI 0.167.0 and Pydantic 2.14.4. The Rust suite replays the recorded requests against the framework.
+The [reference app and fixtures](../conformance/oracles/inputs.py) reproduce request examples with FastAPI 0.167.0 and Pydantic 2.14.4. The Rust suite replays the recorded requests against the framework.

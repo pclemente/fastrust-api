@@ -28,3 +28,15 @@ Tokio cannot forcibly stop a synchronous function already running in the blockin
 Two cases deliberately assert **different** outcomes. Pydantic's ordinary integer field accepts a numeric string here; Serde requires a number. Sending a JSON endpoint `text/plain` receives 422 from the pinned FastAPI app and 415 from FastRust API. Callers that depend on either policy should make it explicit before cutover.
 
 These are executable checks for the selected contracts, not a claim of compatibility across the entire FastAPI API surface. They do not require identical prose for validation errors, identical schema component names, or identical framework-generated headers.
+
+## Refresh the recorded Python cases
+
+The Rust input tests replay [checked-in JSON fixtures](../crates/fastrust/tests/fixtures/input-oracle). To refresh the fixtures against the pinned FastAPI and Pydantic versions, use the Python environment from the commands above, from the repository root:
+
+```sh
+/tmp/fastrust-conformance/bin/python conformance/oracles/inputs.py
+/tmp/fastrust-conformance/bin/python conformance/oracles/coercion.py
+git diff -- crates/fastrust/tests/fixtures/input-oracle
+```
+
+These scripts record FastAPI's behavior; they do not generate Rust code. Building the framework and running its Rust tests require neither script.

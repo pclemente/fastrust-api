@@ -12,6 +12,8 @@ import httpx
 from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field
 
+FIXTURE = Path(__file__).resolve().parents[2] / "crates/fastrust/tests/fixtures/input-oracle/coercion.json"
+
 app = FastAPI()
 I64 = Annotated[int, Field(ge=-(2**63), le=2**63-1)]
 
@@ -68,7 +70,7 @@ async def main():
                         row.append(res.json()["value"])
                     fixture.append(row)
     lines = [json.dumps(r,ensure_ascii=False,separators=(",",":")) for r in fixture]
-    Path(__file__).with_name("coercion.json").write_text("[\n" + ",\n".join("  "+line for line in lines)+"\n]\n")
+    FIXTURE.write_text("[\n" + ",\n".join("  "+line for line in lines)+"\n]\n")
 
 if __name__ == "__main__":
     asyncio.run(main())

@@ -1,12 +1,30 @@
-.git
-target
-**/target
-**/.venv
-.DS_Store
-**/.DS_Store
-.env
-*.sqlite*
-rust-toolchain.toml
-launch
-_site
-**/__pycache__
+# This context builds the starter HTTP server. Start closed so local files,
+# test fixtures, docs tooling and benchmark clients never reach the builder.
+**
+
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+
+# Cargo loads every workspace member's manifest and discovers its targets,
+# even though it compiles only the starter and its dependencies.
+!crates/*/Cargo.toml
+!crates/fastrust-cli/src/main.rs
+!examples/*/Cargo.toml
+!examples/*/src/lib.rs
+!examples/*/src/main.rs
+examples/interop/**
+!conformance/Cargo.toml
+!conformance/src/main.rs
+
+!crates/fastrust/src/**/*.rs
+!crates/fastrust-macros/src/**/*.rs
+!examples/starter/src/**/*.rs
+
+# Prebuilt browser assets; no JS toolchain is needed.
+!crates/fastrust/assets/*.js.gz
+!crates/fastrust/assets/*.css.gz
+!crates/fastrust/assets/oauth2-redirect.html
+!crates/fastrust/assets/licenses/*-LICENSE
+!crates/fastrust/assets/licenses/*-NOTICE
+!crates/fastrust/assets/licenses/*-dependencies.txt

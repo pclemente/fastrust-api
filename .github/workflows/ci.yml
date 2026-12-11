@@ -22,6 +22,8 @@ jobs:
             ~/.cargo/git
           key: rust-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - run: cargo fmt --all -- --check
+      - name: Check production dependency boundaries
+        run: bash scripts/check-architecture.sh
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --all-features --locked
       - run: cargo test -p fastrust-api --no-default-features --locked
@@ -53,8 +55,8 @@ jobs:
       - run: python conformance/run.py
       - name: Regenerate the pinned FastAPI input fixtures
         run: |
-          python crates/fastrust/tests/fixtures/input-oracle/generate.py
-          python crates/fastrust/tests/fixtures/input-oracle/coerce.py
+          python conformance/oracles/inputs.py
+          python conformance/oracles/coercion.py
           git diff --exit-code -- crates/fastrust/tests/fixtures/input-oracle
   integration:
     runs-on: ubuntu-latest

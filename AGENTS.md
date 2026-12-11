@@ -18,6 +18,10 @@ example with an HTTP test and point to the matching OpenAPI operation.
 - Keep optional transports and development tools out of the default server
   dependency tree. Do not introduce a dependency to save a few clear lines
   without explaining the tradeoff.
+- Keep executable FastAPI/Pydantic comparisons and fixture generators under
+  `conformance/`, and benchmark clients under `benchmarks/`. Core tests may
+  replay their recorded data; building and serving an API must not require
+  those tools. See [architecture](docs/architecture.md).
 - Keep changes local. Do not redesign the macro or add an ORM because a single
   example needs another field. Avoid unsafe code.
 - For starter contract changes, run `cargo contract > docs/openapi.json` and

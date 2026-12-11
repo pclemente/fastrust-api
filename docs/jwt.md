@@ -4,7 +4,7 @@ The [reports service](../examples/identity/src/lib.rs) is a small resource serve
 
 ## Run it locally
 
-From the repository root, run:
+From the repository root, with Rust, a POSIX shell and curl installed, run:
 
 ```sh
 sh examples/identity/demo.sh

@@ -9,7 +9,7 @@ with Ctrl+C first; both services use port 8000. If you started with an empty
 project, open a separate terminal and get the examples:
 
 ```sh
-git clone --branch v0.2.1 https://github.com/pclemente/fastrust-api
+git clone --branch v0.2.2 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 ```
 

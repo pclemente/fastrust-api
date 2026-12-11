@@ -12,12 +12,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-cargo build --locked -p fastrust-identity --bins --example demo_issuer
-target=$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
-"$target/debug/examples/demo_issuer" "$work"
+# Build the server before the readiness timeout starts. Let Cargo resolve both
+# executables so the demo respects custom target directories.
+cargo build --locked -p fastrust-identity --bin fastrust-identity
+cargo run --quiet --locked -p fastrust-identity --example demo_issuer -- "$work"
 JWT_ISSUER=https://issuer.example.invalid JWT_AUDIENCE=reports-api \
 JWT_PUBLIC_KEY_FILE="$work/public.pem" LISTEN_ADDR=127.0.0.1:0 \
-  "$target/debug/fastrust-identity" 2>"$work/server.log" &
+  cargo run --quiet --locked -p fastrust-identity --bin fastrust-identity 2>"$work/server.log" &
 pid=$!
 tries=0
 while :; do

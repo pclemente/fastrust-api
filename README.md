@@ -6,6 +6,8 @@
 
 What I like about FastAPI is the distance between an idea and a request I can try: write the model, open `/docs`, send the request, change the handler, try again. I wanted to keep that loop when moving a service to Rust. FastRust builds on axum, Serde, Schemars and validator. When you need a SQLx pool or a Tower middleware layer, you can use them directly.
 
+**Do I need Python or Go?** No. The framework, endpoint macros, CLI, HTTP server, and Lambda entry point are Rust. Python runs the FastAPI comparison, builds the project manual, and drives test tools. The one Go file is an HTTP load generator used to benchmark both servers. Neither language is needed to build or deploy your API. [See the architecture and dependency boundaries](docs/architecture.md).
+
 [Try the starter](#try-the-starter) · [Write your own endpoint](#write-your-own-endpoint) · [Migrate from FastAPI](#migrate-from-fastapi) · [Deploy](#deploy-the-same-routes) · [Performance](#performance)
 
 ## Try the starter
@@ -13,7 +15,7 @@ What I like about FastAPI is the distance between an idea and a request I can tr
 With [Rust 1.95 or later](https://rustup.rs/) installed, run:
 
 ```sh
-git clone --branch v0.2.1 https://github.com/pclemente/fastrust-api
+git clone --branch v0.2.2 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
@@ -47,7 +49,7 @@ From a directory **outside** the framework checkout, create an empty binary with
 
 ```toml
 [dependencies]
-fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.1" }
+fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.2" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 validator = { version = "0.20", features = ["derive"] }
@@ -90,7 +92,7 @@ Run `cargo run` and repeat the curl request above. `ValidatedJson` reads the bod
 For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the CLI once and start the watcher from your application's directory:
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.1 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.2 fastrust-cli --locked
 fastrust dev
 ```
 

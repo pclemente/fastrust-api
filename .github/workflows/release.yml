@@ -36,10 +36,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends musl-tools zip unzip
           rustup target add "$TARGET"
-      - name: Build the tagged workspace
+      - name: Build the development CLI and HTTP server
         run: |
           cargo build --locked --release --target "$TARGET" -p fastrust-cli --bin fastrust
-          cargo build --locked --release --target "$TARGET" -p fastrust-starter --features lambda --bin starter --bin bootstrap
+          cargo build --locked --release --target "$TARGET" -p fastrust-starter --bin starter
+      - name: Build the Lambda bootstrap with its native HTTP adapter
+        run: cargo build --locked --release --target "$TARGET" -p fastrust-starter --features lambda --bin bootstrap
       - name: Package and test the shipped binaries
         run: |
           set -euo pipefail

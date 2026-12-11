@@ -55,6 +55,7 @@ nav:
       - Use a prebuilt binary: release-artifacts.md
       - Measure performance: performance.md
   - Migration and reference:
+      - How the framework is built: architecture.md
       - Port a FastAPI route: migration.md
       - Compatibility at a glance: compatibility.md
       - FastAPI feature index: feature-index.md

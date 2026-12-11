@@ -29,7 +29,7 @@ axum = { version = "0.8", features = ["form", "json", "query", "macros"] }
 bytes = "1"
 base64 = "0.22"
 cookie = "0.18"
-fastrust-macros = { version = "0.2.1", path = "../fastrust-macros" }
+fastrust-macros = { version = "0.2.2", path = "../fastrust-macros" }
 form_urlencoded = "1"
 http = "1"
 http-body = "1"

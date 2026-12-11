@@ -7,7 +7,7 @@ model, ASGI extension, or application behaves identically.
 | Check | What is actually exercised |
 | --- | --- |
 | [Side-by-side conformance](../conformance/README.md) | Starts two real HTTP servers and sends the same requests to FastRust API and the pinned Python FastAPI app. Checks each contract independently as well as explicitly expected differences. |
-| [Validation oracle](../crates/fastrust/tests/input_oracle.rs) | Replays requests captured from [FastAPI and Pydantic](../crates/fastrust/tests/fixtures/input-oracle/generate.py), including malformed JSON, nested fields, uploads and token-request forms. Rejected input is deliberately excluded from public error messages. |
+| [Validation oracle](../crates/fastrust/tests/input_oracle.rs) | Replays requests captured from [FastAPI and Pydantic](../conformance/oracles/inputs.py), including malformed JSON, nested fields, uploads and token-request forms. Rejected input is deliberately excluded from public error messages. |
 | [Scalar coercion](../crates/fastrust/tests/coercion.rs) | Checks 120 recorded JSON body and query cases for opt-in boolean and integer adapters. Two large floating-point values are deliberately rejected to avoid rounding an integer ID. |
 | [Core HTTP and schema tests](../crates/fastrust/tests) | Request validation, output filtering, dependencies and overrides, authentication, slash redirects, cancellation, background tasks and schema generation. |
 | [Tutorial](../examples/guide) | The Rust snippets are taken from compiled sources. HTTP tests check the quoted prices, rejection locations and documented responses. Rustdoc compiles code blocks from the advanced, HTTP responses and API documentation guides. |

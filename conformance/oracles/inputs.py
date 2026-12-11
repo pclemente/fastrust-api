@@ -2,7 +2,7 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["fastapi==0.167.0", "pydantic==2.14.4", "httpx==0.28.1", "python-multipart==0.0.26"]
 # ///
-"""Run with uv run --script generate.py. Produces the file read by input_oracle.rs."""
+"""Record FastAPI input handling for the Rust fixture replay in input_oracle.rs."""
 import asyncio
 import json
 from pathlib import Path
@@ -12,6 +12,8 @@ import httpx
 from fastapi import Depends, FastAPI, File, Form, UploadFile
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordRequestFormStrict
 from pydantic import BaseModel, Field
+
+FIXTURE = Path(__file__).resolve().parents[2] / "crates/fastrust/tests/fixtures/input-oracle/cases.json"
 
 app = FastAPI()
 
@@ -154,7 +156,7 @@ async def generate():
                         issue.pop("ctx", None)
             cases.append(dict(name=name,path=path,media=media,data=data,status=res.status_code,body=body))
     text = "[\n" + ",\n".join("  " + json.dumps(c,ensure_ascii=False,separators=(",", ":")) for c in cases) + "\n]\n"
-    Path(__file__).with_name("cases.json").write_text(text)
+    FIXTURE.write_text(text)
 
 
 if __name__ == "__main__":
