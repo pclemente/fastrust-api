@@ -51,7 +51,7 @@ nav:
       - Routing, middleware and lifespan: advanced.md
       - Uploads, SSE and WebSockets: transports.md
       - Tracing, GraphQL and HTTPS: observability.md
-      - Deploy to Kubernetes or Lambda: deployment.md
+      - Deploy your API: deployment.md
       - Use a prebuilt binary: release-artifacts.md
       - Measure performance: performance.md
   - Migration and reference:

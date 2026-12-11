@@ -33,7 +33,9 @@ manual, Rust API reference, sample HTTP reference and downloadable contract.
 ## Choosing a release version
 
 Use the smallest version change that describes what people using the framework
-will see. The framework, macros and CLI ship together.
+will see. Publish one GitHub release per version. The framework, macros, CLI
+and deployment artifacts share the same tag across every environment. Use
+platform and architecture names only to identify files within that release.
 
 | Change since the last release | Version to bump |
 | --- | --- |

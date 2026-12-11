@@ -1,9 +1,36 @@
-# Deploy the print shop API
+# Deploy a FastRust API
 
-Both binaries call [the same router](../examples/starter/src/lib.rs).
-The HTTP binary binds a socket and drains active connections on SIGTERM. The
-Lambda binary starts the AWS Runtime API client and receives API Gateway v2
-events. Neither pulls a database driver into the framework.
+Choose the entry point that matches how requests reach your application. If the host forwards HTTP to a port, run the HTTP server: the same binary can serve a local machine, a VM, or a container on a compatible OS and CPU. If the host delivers function invocations instead, connect the router to its runtime. The included function example uses AWS Lambda and API Gateway v2. Both entry points use [the same print shop routes](../examples/starter/src/lib.rs).
+
+## Run a native HTTP server
+
+From the repository root, build the starter for your machine and start it on loopback:
+
+```sh
+cargo build --locked --release -p fastrust-starter --bin starter
+LISTEN_ADDR=127.0.0.1:8000 ./target/release/starter
+```
+
+In another terminal, ask for a quote:
+
+```sh
+curl -fsS -H 'Content-Type: application/json' -d '{"copies":3}' http://127.0.0.1:8000/quotes
+# {"total_cents":1350,"currency":"EUR"}
+```
+
+`GET /health` returns 204 with an empty body. On a Linux VM you can also [download a prebuilt starter](release-artifacts.md) for x86-64 or ARM64. Run it under your usual service manager. Keep the loopback binding when a reverse proxy on the same machine handles public traffic; set `LISTEN_ADDR` to a reachable interface and port if your load balancer connects directly. On Unix, the starter drains active connections on SIGTERM. Stop the local process with Ctrl+C before running the next example on port 8000.
+
+## Run an HTTP container
+
+For a single container, no cluster is required. From the repository root:
+
+```sh
+docker build -t fastrust-api:local .
+docker run --rm --read-only --cap-drop=ALL \
+  -p 127.0.0.1:8000:8000 fastrust-api:local
+```
+
+Repeat the quote request above. The image binds to `0.0.0.0:8000` inside the container; the port mapping makes it available only on the host’s loopback interface. On a managed container service, configure its HTTP target port as 8000, or set `LISTEN_ADDR` explicitly to the address and port the service requires. The starter reads `LISTEN_ADDR`; it does not read a provider's `PORT` variable automatically. If the platform forwards HTTP to your container, you don't need a function adapter.
 
 ## Kubernetes
 
@@ -31,6 +58,8 @@ The [manifest](../deploy/kubernetes/app.yaml) starts two replicas with readiness
 For a real cluster, push your own image to a registry, replace the local image tag with its digest and size the CPU and memory budgets against your workload. The starter needs no volumes. A SQLite file inside a pod is unsuitable for shared persistent state; use an external database for a replicated service. For TLS clients, include the CA roots your chosen TLS library requires.
 
 ## AWS Lambda
+
+For event-driven serverless hosting, the provider's invocation protocol matters. The included `bootstrap` implements the AWS Lambda Runtime API and handles API Gateway v2 HTTP events. Another function runtime needs an adapter for its own request and response formats.
 
 To deploy a prebuilt ARM64 bootstrap, follow the [release archive instructions](release-artifacts.md).
 

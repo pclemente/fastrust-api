@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="FastRust API brings the FastAPI experience to Rust: typed HTTP handlers, request validation, automatic OpenAPI, and development hot reload.">
+<meta name="description" content="Build typed APIs in Rust with validation, OpenAPI and hot reload. Ship one release for servers, containers, and serverless functions.">
 <link rel="canonical" href="https://pclemente.github.io/fastrust-api/">
 <meta property="og:type" content="website"><meta property="og:title" content="FastRust API — The FastAPI experience, in Rust.">
-<meta property="og:description" content="Typed handlers, validation, automatic OpenAPI and hot reload. Run one router on Kubernetes or AWS Lambda.">
+<meta property="og:description" content="Build typed APIs in Rust with validation, OpenAPI and hot reload. Ship one release for servers, containers, and serverless functions.">
 <meta property="og:url" content="https://pclemente.github.io/fastrust-api/">
 <meta property="og:image" content="https://pclemente.github.io/fastrust-api/social-card.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
@@ -23,7 +23,7 @@ footer{border-top:1px solid #ccc8bc;margin-top:4rem;padding-top:1rem;font-size:.
 </style></head><body><main>
 <nav><strong>FastRust API</strong><a href="https://github.com/pclemente/fastrust-api">Source on GitHub ↗</a></nav>
 <div class="hero"><span class="eyebrow">Rust · HTTP · OpenAPI 3.1</span><h1>The FastAPI experience, <em>in Rust.</em></h1>
-<p class="intro">Write a typed handler. Validate the request and generate its API reference from the same Rust model. Run it in Kubernetes or AWS Lambda.</p>
+<p class="intro">Write a typed handler and get validation and an API reference from the same Rust model. Ship one release for servers, containers, and serverless functions.</p>
 <div class="actions"><a class="primary" href="guide/tutorial/first-steps/">Build your first endpoint →</a><a href="guide/">Developer guide</a><a href="reference.html">Sample API</a></div></div>
 <section><h2>Try a real request</h2><p>The print shop example prices a run in euro cents. Start it with <code>cargo dev</code>, open <code>/docs</code>, and change the price while the server is running.</p>
 <pre><code>curl localhost:8000/quotes -H 'Content-Type: application/json' \
@@ -31,6 +31,6 @@ footer{border-top:1px solid #ccc8bc;margin-top:4rem;padding-top:1rem;font-size:.
 
 {"total_cents":1350,"currency":"EUR"}</code></pre>
 <p><a href="openapi.json">Download the example contract</a> · <a href="guide/migration/">Migrate a FastAPI route</a> · <a href="guide/performance/">Read the benchmark</a></p></section>
-<section><h2>Find the right reference</h2><p><a href="rust/fastrust/">Rust types and methods</a> · <a href="guide/feature-index/">FastAPI feature index</a> · <a href="guide/troubleshooting/">Troubleshooting</a></p></section>
+<section><h2>Find the right reference</h2><p><a href="rust/fastrust/">Rust types and methods</a> · <a href="guide/feature-index/">FastAPI feature index</a> · <a href="guide/deployment/">Deployment guide</a> · <a href="guide/troubleshooting/">Troubleshooting</a></p></section>
 <footer><span>Built by Pablo Clemente Pérez · MIT</span><span>Inspired by <a href="https://fastapi.tiangolo.com/">FastAPI</a>, created by <a href="https://github.com/tiangolo">Sebastián Ramírez</a>.</span></footer>
 </main></body></html>

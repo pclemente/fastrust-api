@@ -18,7 +18,7 @@ the [feature index](feature-index.md) against the parts your clients rely on.
 | Save and read data | [Persist a resource with SQLx](tutorial/database.md) |
 | Authenticate a caller or require a scope | [Security](security.md) |
 | Handle a file upload, stream events or open a WebSocket | [Transport playground](https://github.com/pclemente/fastrust-api/tree/main/examples/transports) |
-| Run on Lambda or in a small container | [Deployment](deployment.md) |
+| Run on a server, in a container, or in a serverless function | [Deploy your API](deployment.md) |
 | Look up an attribute, method or type | [Endpoint reference](endpoints.md) or [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) |
 
 The [sample HTTP reference](https://pclemente.github.io/fastrust-api/reference.html)

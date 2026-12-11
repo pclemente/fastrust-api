@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Browse the sample API](https://pclemente.github.io/fastrust-api/reference.html) · [Releases](https://github.com/pclemente/fastrust-api/releases)
 
-**FastRust API is a Rust web framework for building typed HTTP APIs.** Write a handler, put the rules on the request type, and get a running endpoint, field-level validation, an OpenAPI 3.1 contract, and interactive docs. The same routes can serve traffic in a Kubernetes pod or handle an API Gateway request in AWS Lambda.
+**FastRust API is a Rust web framework for building typed HTTP APIs.** Write a handler, put the rules on the request type, and get a running endpoint, field-level validation, an OpenAPI 3.1 contract, and interactive docs. Ship one release for servers, containers, and serverless functions.
 
 What I like about FastAPI is the distance between an idea and a request I can try: write the model, open `/docs`, send the request, change the handler, try again. I wanted to keep that loop when moving a service to Rust. FastRust builds on axum, Serde, Schemars and validator. When you need a SQLx pool or a Tower middleware layer, you can use them directly.
 
@@ -134,9 +134,15 @@ The create call returns 201. The [database tutorial](docs/tutorial/database.md) 
 
 ## Deploy the same routes
 
-**Kubernetes.** The [Dockerfile](Dockerfile) builds the starter into a scratch image and runs it as a non-root user. The [manifest](deploy/kubernetes/app.yaml) runs two replicas, checks `/health` before sending traffic, and waits for a replacement before taking an old pod down. CI rolls the image into a Kubernetes cluster and sends a quote through its Service.
+Pin one release tag across environments. The handlers, validation rules, and OpenAPI contract stay the same; the host determines how requests reach the router.
 
-**AWS Lambda.** The [native entry point](examples/starter/src/bin/bootstrap.rs) passes the same router to the Lambda HTTP runtime for API Gateway v2. [Releases](https://github.com/pclemente/fastrust-api/releases) include the starter as Linux binaries and Lambda ZIPs for x86-64 and ARM64, with checksums. Build your own binary after adding routes. The [deployment guide](docs/deployment.md) covers both targets and shows how to invoke the bootstrap locally without an AWS account.
+| Environment | How the request reaches your code |
+| --- | --- |
+| Server or VM | Run the [HTTP server](examples/starter/src/main.rs) as a native process. It listens on a TCP socket and drains requests on shutdown. |
+| Container | The [Docker image](Dockerfile) runs that same HTTP server as a non-root user. Run it on its own or use the [Kubernetes manifest](deploy/kubernetes/app.yaml) for replicas, health probes, and rolling updates. |
+| Serverless function | An adapter passes the platform's events to the router. The included [AWS Lambda entry point](examples/starter/src/bin/bootstrap.rs) handles API Gateway HTTP API v2 events. |
+
+The [deployment guide](docs/deployment.md) walks through each setup. To try the starter without compiling it, [download a Linux binary or AWS Lambda ZIP](docs/release-artifacts.md) for x86-64 or ARM64.
 
 Only `docs-ui` is enabled by default in the framework crate. Set `default-features = false` to leave the two viewers out of the binary while keeping `/openapi.json`. Multipart, WebSockets, JSON Lines, additional model types, and field coercion are separate [Cargo features](crates/fastrust/Cargo.toml).
 

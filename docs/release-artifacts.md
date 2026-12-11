@@ -1,9 +1,10 @@
-# Download a Linux server or Lambda bootstrap
+# Use one release across environments
 
-The [GitHub releases](https://github.com/pclemente/fastrust-api/releases) carry
-native builds of the print-shop starter for Linux x86-64 and ARM64. Each build
-uses musl. The archives contain the example service; build your own application
-from source when you change its handlers.
+Choose one tag from [GitHub Releases](https://github.com/pclemente/fastrust-api/releases)
+and use it in each environment. Each release contains the print-shop starter, CLI,
+checksums, and OpenAPI contract for that version. Its native downloads target
+Linux x86-64 and ARM64. When you change the example's handlers, build and
+release your own application from that source.
 
 | Asset | Contents |
 | --- | --- |
@@ -19,7 +20,9 @@ API smoke test before uploading anything.
 
 ## Run the HTTP server
 
-On Linux, choose a release and download the matching archives. With GitHub CLI:
+On Linux, select the release once and record its tag in your deployment
+configuration. Use that exact value when promoting it to the next environment.
+To try the latest release with GitHub CLI:
 
 ```sh
 repo=pclemente/fastrust-api
