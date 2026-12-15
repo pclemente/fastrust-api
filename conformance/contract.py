@@ -20,6 +20,7 @@ def check(doc):
         ("/jobs/{id}", "patch"): ("rename_job", "200"),
         ("/jobs/{id}", "delete"): ("remove_job", "204"),
         ("/labels", "post"): ("read_label", "200"),
+        ("/labels", "get"): ("find_label", "200"),
         ("/preflight", "get"): ("preflight", "204"),
         ("/credential-kind", "get"): ("credential_kind", "200"),
         ("/worker/{id}", "get"): ("worker", "200"),
@@ -56,8 +57,11 @@ def check(doc):
     assert (copies["type"], copies["minimum"], copies["maximum"]) == ("integer", 1, 100)
     receipt = resolve(doc, create["responses"]["201"]["content"]["application/json"]["schema"])
     assert set(receipt["properties"]) == {"title", "copies"} and set(receipt["required"]) == {"title", "copies"}
-    label = resolve(doc, op("/labels", "post")["requestBody"]["content"]["application/x-www-form-urlencoded"]["schema"])
-    assert label["properties"]["name"]["maxLength"] == 30
+    for verb in ("post", "get"):
+        operation = op("/labels", verb)
+        assert not operation.get("parameters") and operation["requestBody"]["required"]
+        label = resolve(doc, operation["requestBody"]["content"]["application/x-www-form-urlencoded"]["schema"])
+        assert label["required"] == ["name"] and label["properties"]["name"]["maxLength"] == 30
     preflight = op("/preflight", "get")
     assert any(p["name"] == "x-revision" and p["in"] == "header" and p["required"] for p in preflight["parameters"])
     credential = op("/credential-kind", "get")

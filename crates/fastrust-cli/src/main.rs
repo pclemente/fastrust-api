@@ -146,6 +146,13 @@ fn run(options: Options) -> io::Result<()> {
 type Snapshot = BTreeMap<PathBuf, (SystemTime, u64)>;
 
 fn snapshot(root: &Path, target: &Path) -> io::Result<Snapshot> {
+    // Cargo may report the target through a symlink (e.g. /var vs /private/var).
+    // A fresh workspace has no target directory until the first build.
+    let target = match target.canonicalize() {
+        Ok(path) => path,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => target.to_owned(),
+        Err(err) => return Err(err),
+    };
     let mut files = BTreeMap::new();
     let mut dirs = vec![root.to_owned()];
     while let Some(dir) = dirs.pop() {
@@ -157,7 +164,7 @@ fn snapshot(root: &Path, target: &Path) -> io::Result<Snapshot> {
                 if path != target
                     && !matches!(
                         item.file_name().to_str(),
-                        Some("target" | ".git" | ".idea" | ".vscode" | "node_modules")
+                        Some(".git" | ".idea" | ".vscode" | "node_modules")
                     )
                 {
                     dirs.push(path);
@@ -233,7 +240,12 @@ impl Drop for Managed {
     }
 }
 
-fn build(options: &Options, stop: &AtomicBool) -> io::Result<Option<PathBuf>> {
+fn build(
+    options: &Options,
+    stop: &AtomicBool,
+    lockfile: &Path,
+    seen: &mut Snapshot,
+) -> io::Result<Option<PathBuf>> {
     let mut child = Managed::spawn(
         cargo()
             .args([
@@ -277,7 +289,16 @@ fn build(options: &Options, stop: &AtomicBool) -> io::Result<Option<PathBuf>> {
             let _ = read.join();
             return Ok(None);
         }
-        if let Some(status) = child.0.try_wait()? {
+        let status = child.0.try_wait()?;
+        // A new workspace gets its lockfile during dependency resolution. Record
+        // just its first stamp: later lockfile or source edits still trigger a build.
+        if !seen.contains_key(lockfile)
+            && let Ok(meta) = fs::symlink_metadata(lockfile)
+            && meta.is_file()
+        {
+            seen.insert(lockfile.to_owned(), (meta.modified()?, meta.len()));
+        }
+        if let Some(status) = status {
             break status;
         }
         thread::sleep(Duration::from_millis(40));
@@ -331,15 +352,16 @@ fn dev(options: Options, workspace: target::Workspace) -> io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
     ctrlc::set_handler(move || flag.store(true, Ordering::Relaxed)).map_err(io::Error::other)?;
-    let root = workspace.root;
+    let root = workspace.root.canonicalize()?;
     let target = workspace.target;
+    let lockfile = root.join("Cargo.lock");
     let mut seen = snapshot(&root, &target)?;
     let mut server: Option<Server> = None;
     let mut dirty = true;
     eprintln!("fastrust: watching {}", root.display());
     while !stop.load(Ordering::Relaxed) {
         if dirty {
-            if let Some(executable) = build(&options, &stop)?
+            if let Some(executable) = build(&options, &stop, &lockfile, &mut seen)?
                 && !stop.load(Ordering::Relaxed)
             {
                 drop(server.take());

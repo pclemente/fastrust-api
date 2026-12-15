@@ -39,11 +39,13 @@ Length, range and common format annotations appear in the generated schema. Use 
 | JSON | `Json<T>` or `ValidatedJson<T>` | `Option<ValidatedJson<T>>` accepts an empty body or explicit JSON null. `Json<Option<T>>` requires the body but accepts null. |
 | URL path | `Path<T>` or `ValidatedPath<T>` | One capture can be a scalar. Multiple captures can be a named struct or tuple in URL order. |
 | Query | `Query<T>` or `ValidatedQuery<T>` | Use a struct. `?tag=tea&tag=coffee` maps to `Vec<String>`; add `#[serde(default)]` to allow none. |
-| Form | `Form<T>` or `ValidatedForm<T>` | URL-encoded or, with `multipart` enabled, multipart text. Repeated keys support list fields. Put the body extractor last. |
-| Headers | `Header<T>` or `ValidatedHeader<T>` | Name fields for lowercase HTTP headers: `#[serde(rename = "x-request-id")]`. |
+| Form | `Form<T>` or `ValidatedForm<T>` | Reads the URL-encoded request **body** on every HTTP method. Enable `multipart` for multipart text. Repeated keys support list fields. Put the body extractor last. |
+| Headers | `Header<T>` or `ValidatedHeader<T>` | The HTTP library passes lowercase names to Serde. Use `#[serde(rename = "x-request-id")]`. To show `X-Request-Id` in OpenAPI, use `#[serde(rename = "X-Request-Id", alias = "x-request-id")]`; clients can send either casing. |
 | Cookies | `Cookie<T>` or `ValidatedCookie<T>` | Use cookie names as field names. Percent escapes in values are preserved. |
 
 The plain forms deserialize and type-check. Use a `Validated*` extractor for a model with custom validator rules. A typed output DTO also makes it clear which fields can leave the process: return a `Json<PublicUser>` rather than returning a database row containing a password hash or private notes.
+
+For a search such as `GET /labels?name=ink`, use `Query<T>`. If you're migrating a GET handler that explicitly declares a FastAPI `Form()`, keep `Form<T>` and send `name=ink` in the body with `Content-Type: application/x-www-form-urlencoded`. Some HTTP clients, including browser Fetch, do not support GET bodies; prefer query parameters for a new GET endpoint.
 
 ## A form with files
 

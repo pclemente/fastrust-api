@@ -30,7 +30,9 @@ footer{border-top:1px solid #ccc8bc;margin-top:4rem;padding-top:1rem;font-size:.
   -d '{"copies":3}'
 
 {"total_cents":1350,"currency":"EUR"}</code></pre>
-<p><a href="openapi.json">Download the example contract</a> · <a href="guide/migration/">Migrate a FastAPI route</a> · <a href="guide/performance/">Read the benchmark</a></p></section>
-<section><h2>Find the right reference</h2><p><a href="rust/fastrust/">Rust types and methods</a> · <a href="guide/feature-index/">FastAPI feature index</a> · <a href="guide/deployment/">Deployment guide</a> · <a href="guide/troubleshooting/">Troubleshooting</a></p></section>
+<p>Now send <code>{"copies":0}</code>. The server returns 422 and names <code>body.copies</code> as the field that failed validation. <a href="openapi.json">See the same field in OpenAPI</a>.</p></section>
+<section><h2>Bring one endpoint</h2><p>Choose a FastAPI route you already maintain. Run a request that should succeed and one that should fail on both versions. Did the same client work without changes?</p>
+<p><a href="guide/port-one-endpoint/">Try the v0.2.3 porting exercise</a> · <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Share how your port went</a></p></section>
+<section><h2>Find the right reference</h2><p><a href="rust/fastrust/">Rust types and methods</a> · <a href="guide/feature-index/">FastAPI feature index</a> · <a href="guide/deployment/">Deployment guide</a> · <a href="guide/performance/">Read the benchmark</a> · <a href="guide/troubleshooting/">Troubleshooting</a></p></section>
 <footer><span>Built by Pablo Clemente Pérez · MIT</span><span>Inspired by <a href="https://fastapi.tiangolo.com/">FastAPI</a>, created by <a href="https://github.com/tiangolo">Sebastián Ramírez</a>.</span></footer>
 </main></body></html>

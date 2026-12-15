@@ -6,12 +6,13 @@ default-members = ["crates/fastrust", "crates/fastrust-macros"]
 resolver = "3"
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 authors = ["Pablo Clemente Pérez"]
 repository = "https://github.com/pclemente/fastrust-api"
+homepage = "https://pclemente.github.io/fastrust-api/"
 
 [workspace.dependencies]
 fastrust = { package = "fastrust-api", path = "crates/fastrust", default-features = false }

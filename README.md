@@ -15,7 +15,7 @@ What I like about FastAPI is the distance between an idea and a request I can tr
 With [Rust 1.95 or later](https://rustup.rs/) installed, run:
 
 ```sh
-git clone --branch v0.2.2 https://github.com/pclemente/fastrust-api
+git clone --branch v0.2.3 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
@@ -49,7 +49,7 @@ From a directory **outside** the framework checkout, create an empty binary with
 
 ```toml
 [dependencies]
-fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.2" }
+fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.3" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 validator = { version = "0.20", features = ["derive"] }
@@ -92,7 +92,7 @@ Run `cargo run` and repeat the curl request above. `ValidatedJson` reads the bod
 For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the CLI once and start the watcher from your application's directory:
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.2 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.3 fastrust-cli --locked
 fastrust dev
 ```
 
@@ -100,7 +100,9 @@ fastrust dev
 
 ## Migrate from FastAPI
 
-Start with an endpoint whose clients you know. Save one successful request, one rejection, and its OpenAPI operation. Port the handler, replay those requests, then compare the responses and schema before switching traffic.
+Pick one endpoint whose clients you know. The [migration walkthrough](docs/migration.md) starts with `POST /quotes`: three copies return 200 and 1350 euro cents; zero copies return 422. Try the same exercise with your own route: replay a success and a rejection, and compare its OpenAPI operation before switching traffic.
+
+If you try a port, [tell me how that endpoint went](https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml). A route that worked unchanged is useful to hear about, too. The method, an example request and what your client received are enough.
 
 | What you use in FastAPI | What you write in Rust |
 | --- | --- |

@@ -39,6 +39,14 @@ The first rejection stops the chain. Each guard must implement
 headers and request extensions without consuming the body. Use a body extractor
 in the handler when the check needs the payload.
 
+If a guard and the handler read the same `?page=` key, both must accept its
+value. A guard that reads plain text and a handler that reads a `u32` produce
+one integer parameter in OpenAPI. Compatible bounds from both models still
+apply. When the same wire value has two different shapes (for example,
+`tag=tea` read as both a string and a list), OpenAPI shows the primary type
+and records the other schema in `x-fastrust-also-parsed-as`. For predictable
+generated clients, use the same field type in both readers.
+
 **Authentication.** Register a verified extractor such as
 `Authenticated<MyVerifier>` and supply the verifier through an axum `Extension`
 as shown in the [security guide](security.md). A group-level requirement is

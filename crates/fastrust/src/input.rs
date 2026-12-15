@@ -3,7 +3,7 @@
 
 use axum::{
     extract::{
-        FromRequest, FromRequestParts, RawForm, RawPathParams, Request, path::ErrorKind,
+        FromRequest, FromRequestParts, RawPathParams, Request, path::ErrorKind,
         rejection::PathRejection,
     },
     http::{StatusCode, header, request::Parts},
@@ -521,22 +521,24 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Form<T> {
             let (text, _) = uploads::read(req, state, &[]).await?;
             return decode("body", text.as_bytes()).map(Self);
         }
-        if !matches!(
-            *req.method(),
-            axum::http::Method::GET | axum::http::Method::HEAD
-        ) && req.headers().get(header::CONTENT_TYPE).is_none()
-        {
-            let bytes = bytes::Bytes::from_request(req, state)
-                .await
-                .map_err(|e| RequestError::transport(e.status()))?;
-            if bytes.is_empty() {
-                return decode("body", &[]).map(Self);
-            }
+        // A form always describes a request body. A query string belongs to Query<T>,
+        // including on GET, where axum's RawForm would read from the URL instead.
+        let urlencoded = req.headers().get(header::CONTENT_TYPE).map(|header| {
+            header
+                .to_str()
+                .ok()
+                .and_then(|value| value.parse::<mime::Mime>().ok())
+                .is_some_and(|m| m.essence_str() == mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
+        });
+        if urlencoded == Some(false) {
             return Err(RequestError::transport(StatusCode::UNSUPPORTED_MEDIA_TYPE));
         }
-        let RawForm(bytes) = RawForm::from_request(req, state)
+        let bytes = bytes::Bytes::from_request(req, state)
             .await
             .map_err(|e| RequestError::transport(e.status()))?;
+        if urlencoded.is_none() && !bytes.is_empty() {
+            return Err(RequestError::transport(StatusCode::UNSUPPORTED_MEDIA_TYPE));
+        }
         decode("body", &bytes).map(Self)
     }
 }

@@ -21,7 +21,7 @@ fn source(path: &Path, version: &str) -> io::Result<()> {
         path,
         format!(
             r#"use std::{{io::{{Read, Write}}, net::TcpListener}};
-fn main() {{
+pub fn serve() {{
     let addr = std::env::args().nth(1).unwrap();
     let socket = TcpListener::bind(addr).unwrap();
     for stream in socket.incoming() {{
@@ -72,20 +72,26 @@ impl Drop for Watcher {
 #[test]
 fn hot_reload_keeps_serving_on_build_error_and_stops_on_interrupt() -> io::Result<()> {
     let tmp = tempfile::tempdir()?;
-    let root = tmp.path();
-    fs::create_dir(root.join("src"))?;
+    let root = tmp.path().join("project");
+    let alias = tmp.path().join("project-alias");
+    fs::create_dir_all(root.join("src/target"))?;
+    std::os::unix::fs::symlink(&root, &alias)?;
     fs::write(
         root.join("Cargo.toml"),
         "[package]\nname='watch-fixture'\nversion='0.0.0'\nedition='2024'\n[workspace]\n",
     )?;
-    let main = root.join("src/main.rs");
+    fs::write(
+        root.join("src/main.rs"),
+        "mod target; fn main() { target::serve(); }",
+    )?;
+    let module = root.join("src/target/mod.rs");
     let log = root.join("watch.log");
     let addr = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?;
-    source(&main, "one")?;
+    source(&module, "one")?;
     let mut watcher = Watcher(
         Command::new(env!("CARGO_BIN_EXE_fastrust"))
-            .current_dir(root)
-            .env("CARGO_TARGET_DIR", root.join("custom-build-dir"))
+            .current_dir(&root)
+            .env("CARGO_TARGET_DIR", alias.join("custom-build-dir"))
             .args(["dev", "--", &addr.to_string()])
             .stderr(Stdio::from(fs::File::create(&log)?))
             .spawn()?,
@@ -93,12 +99,15 @@ fn hot_reload_keeps_serving_on_build_error_and_stops_on_interrupt() -> io::Resul
     wait_for(&log, "first build serves", || {
         read_response(addr).as_deref() == Some("one")
     });
-    fs::write(&main, "this will not compile;")?;
+    // Let the watcher scan its newly generated lockfile before introducing a real edit.
+    assert!(root.join("Cargo.lock").is_file());
+    thread::sleep(Duration::from_secs(1));
+    fs::write(&module, "this will not compile;")?;
     wait_for(&log, "failed rebuild detected", || {
         fs::read_to_string(&log).is_ok_and(|log| log.contains("build failed;"))
     });
     assert_eq!(read_response(addr).as_deref(), Some("one"));
-    source(&main, "second")?;
+    source(&module, "second")?;
     wait_for(&log, "rebuilt server serves", || {
         read_response(addr).as_deref() == Some("second")
     });
@@ -107,6 +116,59 @@ fn hot_reload_keeps_serving_on_build_error_and_stops_on_interrupt() -> io::Resul
         watcher.0.try_wait().is_ok_and(|s| s.is_some())
     });
     assert!(watcher.0.wait()?.success());
+    let output = fs::read_to_string(&log)?;
+    assert_eq!(output.matches("fastrust: running ").count(), 2, "{output}");
     assert!(TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_edit_during_the_first_build_triggers_a_second_build() -> io::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    fs::create_dir(root.join("src"))?;
+    fs::write(
+        root.join("Cargo.toml"),
+        "[package]\nname='during-build'\nversion='0.0.0'\nedition='2024'\n[workspace]\n",
+    )?;
+    fs::write(root.join("value.html"), "first")?;
+    // Freeze the build script after it reads the old value, while Cargo owns
+    // the build and has already generated the new workspace's lockfile.
+    fs::write(
+        root.join("build.rs"),
+        r#"
+fn main() {
+    println!("cargo::rerun-if-changed=value.html");
+    let value = std::fs::read_to_string("value.html").unwrap();
+    println!("cargo::rustc-env=VALUE={value}");
+    std::fs::write("build-started", "").unwrap();
+    while !std::path::Path::new("resume").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}"#,
+    )?;
+    fs::write(
+        root.join("src/main.rs"),
+        r#"fn main() { println!("{}", env!("VALUE")); }"#,
+    )?;
+    let log = root.join("watch.log");
+    let started = root.join("started.log");
+    let _watcher = Watcher(
+        Command::new(env!("CARGO_BIN_EXE_fastrust"))
+            .current_dir(root)
+            .env("CARGO_TARGET_DIR", root.join("target"))
+            .arg("dev")
+            .stdout(Stdio::from(fs::File::create(&started)?))
+            .stderr(Stdio::from(fs::File::create(&log)?))
+            .spawn()?,
+    );
+    wait_for(&log, "first build script reads its input", || {
+        root.join("build-started").is_file()
+    });
+    fs::write(root.join("value.html"), "edited")?;
+    fs::write(root.join("resume"), "")?;
+    wait_for(&log, "later build uses the edit", || {
+        fs::read_to_string(&started).is_ok_and(|lines| lines.lines().eq(["first", "edited"]))
+    });
     Ok(())
 }

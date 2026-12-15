@@ -113,6 +113,11 @@ async fn read_label(ValidatedForm(label): ValidatedForm<Label>) -> Json<Label> {
     Json(label)
 }
 
+#[get("/labels", operation_id = "find_label")]
+async fn find_label(ValidatedForm(label): ValidatedForm<Label>) -> Json<Label> {
+    Json(label)
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Revision {
     #[serde(rename = "x-revision")]
@@ -146,6 +151,7 @@ async fn main() -> io::Result<()> {
         .route(rename_job())
         .route(remove_job())
         .route(read_label())
+        .route(find_label())
         .route(preflight())
         .route(credential_kind())
         .route(worker());

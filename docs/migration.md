@@ -32,6 +32,26 @@ Both versions return 1350 euro cents for three copies. A Python model may
 accept a numeric string where Rust expects a JSON number. Test the inputs your
 clients actually send before switching traffic.
 
+## Try the same client on both versions
+
+Start the Rust starter with `cargo dev` in the repository root. In another
+terminal, send these requests. To compare a running copy of the FastAPI route
+above, change `base` to its address and run the same two commands.
+
+```sh
+base=http://localhost:8000
+curl -i "$base/quotes" -H 'Content-Type: application/json' -d '{"copies":3}'
+curl -i "$base/quotes" -H 'Content-Type: application/json' -d '{"copies":0}'
+```
+
+The first request should return **200** and `{"total_cents":1350,"currency":"EUR"}`.
+The second should return **422** and identify `["body","copies"]` in the error
+location. If your client reads another part of that error, compare it too.
+Check `POST /quotes` in `/openapi.json` for the `copies` bounds and the response
+type. Repeat this with a route from your service, then [share the result of your port](https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml).
+One example that a client could use unchanged, or a request that blocked the
+move, is enough.
+
 | In a FastAPI app | In FastRust API |
 | --- | --- |
 | `BaseModel`, `Field` | Serde + `JsonSchema` + `Validate`; see [models](validation.md) |
@@ -69,7 +89,7 @@ files belong to the chosen database.
 ## Using the watcher in your own project
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.2 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.3 fastrust-cli --locked
 fastrust dev --package my-app --bin my-server
 ```
 

@@ -50,3 +50,15 @@ on the release commit, create a new annotated `vX.Y.Z` tag there and publish a
 GitHub release with the starter's `docs/openapi.json`. Publishing starts the
 [workflow](.github/workflows/release.yml) that tests and attaches the Linux
 binaries and Lambda packages. Never move an existing release tag.
+
+The three public Cargo packages use the same version as the GitHub release.
+From the clean, tagged checkout, verify the actual archives together:
+
+```sh
+cargo publish --dry-run --locked -p fastrust-macros -p fastrust-api -p fastrust-cli
+```
+
+To publish that version to crates.io, a maintainer with a verified crates.io
+email can run the same command without `--dry-run`. Cargo publishes workspace
+dependencies in order. Verify that all three version pages are live before
+switching the install examples from the Git tag to the registry.

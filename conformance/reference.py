@@ -72,6 +72,7 @@ class Label(BaseModel):
 
 
 @router.post("/labels", operation_id="read_label")
+@router.get("/labels", operation_id="find_label")
 async def read_label(label: Annotated[Label, Form()]) -> Label:
     return label
 

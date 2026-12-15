@@ -1,0 +1,34 @@
+name: Share an endpoint port
+description: Tell me how one route behaved when you moved it to FastRust API.
+body:
+  - type: input
+    id: endpoint
+    attributes:
+      label: Which endpoint did you try?
+      description: Use an example path and leave out hostnames, credentials and customer data.
+      placeholder: POST /quotes, ported from FastAPI to FastRust API v0.2.3
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: Did your existing client work?
+      options:
+        - It worked without changes
+        - It worked after a change
+        - The port is blocked
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: What did you send, and what came back?
+      description: Include the request, the status or body you expected, and what FastRust returned. If it matched, say so.
+      placeholder: 'Example: I sent {"copies":0}. The client expected 422 with the location ["body","copies"], and both servers returned it.'
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Code, schema or workaround (optional)
+      description: A short handler, a relevant OpenAPI fragment or a link to a public example is welcome.

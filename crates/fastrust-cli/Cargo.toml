@@ -4,10 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 readme = "README.md"
 description = "Develop with automatic rebuilds or run a FastRust release server"
+keywords = ["api", "hot-reload", "web"]
+categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
 name = "fastrust"
