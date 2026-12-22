@@ -18,6 +18,7 @@ use validator::{Validate, ValidationErrors, ValidationErrorsKind};
 use crate::{ApiInput, ApiOutput, OperationDoc, Schemas};
 #[cfg(feature = "coerce")]
 pub mod coerce;
+mod json_objects;
 #[cfg(feature = "multipart")]
 mod uploads;
 #[cfg(feature = "multipart")]
@@ -220,7 +221,7 @@ fn invalid_json(data: &[u8], err: &serde_json::Error) -> RequestError {
 
 fn decode_json<T: DeserializeOwned>(data: &[u8]) -> Result<T, RequestError> {
     let mut decoder = serde_json::Deserializer::from_slice(data);
-    match serde_path_to_error::deserialize(&mut decoder) {
+    match serde_path_to_error::deserialize(json_objects::Objects(&mut decoder)) {
         Ok(value) => {
             decoder.end().map_err(|e| invalid_json(data, &e))?;
             Ok(value)
@@ -454,12 +455,17 @@ model!(
     "Request cookies as a named struct with model validation."
 );
 
+#[derive(Clone, Copy)]
+pub(crate) struct JsonFailure;
+
 fn invalid_response() -> Response {
-    (
+    let mut response = (
         StatusCode::INTERNAL_SERVER_ERROR,
         axum::Json(serde_json::json!({"detail":"Internal server error"})),
     )
-        .into_response()
+        .into_response();
+    response.extensions_mut().insert(JsonFailure);
+    response
 }
 
 fn json_response<T: Serialize>(value: T) -> Response {

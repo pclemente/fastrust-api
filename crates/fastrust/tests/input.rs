@@ -636,3 +636,54 @@ async fn optional_verified_auth_has_an_anonymous_alternative_but_never_ignores_a
         assert_eq!(request(app.clone(), req).await.0.as_u16(), expected);
     }
 }
+
+#[fastrust::post("/items/{quantity}")]
+async fn create_item(Path(quantity): Path<u8>) -> (StatusCode, ValidatedJson<Item>) {
+    (
+        StatusCode::CREATED,
+        ValidatedJson(Item {
+            name: "paper".into(),
+            quantity,
+        }),
+    )
+}
+
+type PixelMap = std::collections::BTreeMap<(u8, u8), u8>;
+
+#[fastrust::post("/invalid-map", status = 204)]
+fn invalid_map() -> (StatusCode, Json<PixelMap>) {
+    // A JSON object cannot represent tuple keys.
+    (StatusCode::CREATED, Json(PixelMap::from([((1, 2), 3)])))
+}
+
+#[tokio::test]
+async fn status_tuples_preserve_json_failures() {
+    let api = FastRust::new("print", "1")
+        .route(create_item())
+        .route(invalid_map());
+    let spec = api.openapi();
+    let responses = &spec["paths"]["/items/{quantity}"]["post"]["responses"];
+    assert!(responses["500"].is_object());
+    assert!(responses["default"]["content"]["application/json"].is_object());
+    let app = api.into_router();
+    for (uri, expected, body) in [
+        (
+            "/items/3",
+            StatusCode::CREATED,
+            json!({"name": "paper", "quantity": 3}),
+        ),
+        (
+            "/items/0",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"detail": "Internal server error"}),
+        ),
+        (
+            "/invalid-map",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"detail": "Internal server error"}),
+        ),
+    ] {
+        let req = Request::post(uri).body(Body::empty()).unwrap();
+        assert_eq!(request(app.clone(), req).await, (expected, body), "{uri}");
+    }
+}

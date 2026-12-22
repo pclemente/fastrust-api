@@ -15,7 +15,7 @@ What I like about FastAPI is the distance between an idea and a request I can tr
 With [Rust 1.95 or later](https://rustup.rs/) installed, run:
 
 ```sh
-git clone --branch v0.2.3 https://github.com/pclemente/fastrust-api
+git clone --branch v0.3.0 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
@@ -49,7 +49,7 @@ From a directory **outside** the framework checkout, create an empty binary with
 
 ```toml
 [dependencies]
-fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.2.3" }
+fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.3.0" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 validator = { version = "0.20", features = ["derive"] }
@@ -92,13 +92,17 @@ Run `cargo run` and repeat the curl request above. `ValidatedJson` reads the bod
 For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the CLI once and start the watcher from your application's directory:
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.3 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.3.0 fastrust-cli --locked
 fastrust dev
 ```
 
 `cargo dev` is the shortcut in **this repository**. The installed `fastrust dev` finds a single-binary project on its own. Use `fastrust run` to try an optimized build without the watcher. The [five-part tutorial](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/) continues through path and query inputs, errors, HTTP tests, and persistence.
 
 ## Migrate from FastAPI
+
+**Upgrading from v0.2.3?** A named request model now expects a JSON object.
+For `POST /quotes`, send `{"copies":3}`. The positional array `[3]` now returns
+422. Typed lists and tuples still accept arrays. [Try the three requests](docs/port-one-endpoint.md).
 
 Pick one endpoint whose clients you know. The [migration walkthrough](docs/migration.md) starts with `POST /quotes`: three copies return 200 and 1350 euro cents; zero copies return 422. Try the same exercise with your own route: replay a success and a rejection, and compare its OpenAPI operation before switching traffic.
 

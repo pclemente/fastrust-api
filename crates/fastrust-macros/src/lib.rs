@@ -325,6 +325,7 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
     } else {
         quote! { ::fastrust::axum::response::IntoResponse::into_response(#handler_name(#(#arg_names),*).await) }
     };
+    let into_response = quote! { ::fastrust::__private::finish_response(#into_response) };
     let callable = if let Some(code) = status {
         let empty_body = matches!(code, 204 | 205 | 304).then(|| {
             quote! {
@@ -347,10 +348,8 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
                 __response
             }
         }
-    } else if blocking {
-        quote! { |#(#arg_names: #arg_types),*| async move { #into_response } }
     } else {
-        quote! { #handler_name }
+        quote! { |#(#arg_names: #arg_types),*| async move { #into_response } }
     };
     handler.sig.ident = handler_name;
     let axum_method = Ident::new(method, Span::call_site());

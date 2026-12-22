@@ -27,6 +27,21 @@ fn write_bin(path: &Path, name: &str, label: &str) -> io::Result<()> {
 }
 
 #[test]
+fn version_works_outside_a_workspace() -> io::Result<()> {
+    let empty = tempfile::tempdir()?;
+    for option in ["--version", "-V"] {
+        let result = cli(empty.path(), &[option])?;
+        assert!(result.status.success());
+        assert!(result.stderr.is_empty());
+        assert_eq!(
+            result.stdout,
+            concat!("fastrust ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn workspace_selection_arguments_release_and_exit_status() -> io::Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();

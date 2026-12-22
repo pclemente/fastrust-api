@@ -19,9 +19,11 @@ use std::{
 use serde_json::Value;
 
 const POLL: Duration = Duration::from_millis(200);
+const VERSION: &str = concat!("fastrust ", env!("CARGO_PKG_VERSION"));
 const HELP: &str = "Usage: fastrust <dev|run> [--package PACKAGE] [--bin BINARY] [-- SERVER_ARGS...]\n\n\
 dev    Rebuild on workspace changes and replace the last good server.\n\
 run    Run the release binary once through Cargo (no watcher).\n\n\
+-V, --version    Print the installed CLI version.\n\n\
 A single binary is selected automatically; package.default-run resolves multiple binaries in a crate.\n\
 Select a package and binary explicitly when a workspace has multiple applications.";
 
@@ -44,10 +46,16 @@ struct Options {
     args: Vec<OsString>,
 }
 
-fn parse() -> Result<Option<Request>, &'static str> {
+enum Action {
+    Print(&'static str),
+    Start(Request),
+}
+
+fn parse() -> Result<Action, &'static str> {
     let mut args = env::args_os().skip(1);
     let mode = match args.next().as_deref().and_then(OsStr::to_str) {
-        Some("--help" | "-h") | None => return Ok(None),
+        Some("--help" | "-h") | None => return Ok(Action::Print(HELP)),
+        Some("--version" | "-V") => return Ok(Action::Print(VERSION)),
         Some("dev") => Mode::Dev,
         Some("run") => Mode::Run,
         _ => return Err("expected 'dev' or 'run'"),
@@ -57,7 +65,7 @@ fn parse() -> Result<Option<Request>, &'static str> {
     let mut server_args = Vec::new();
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--help" | "-h") => return Ok(None),
+            Some("--help" | "-h") => return Ok(Action::Print(HELP)),
             Some("--package" | "-p") if package.is_none() => {
                 package = Some(args.next().ok_or("missing package name")?)
             }
@@ -71,7 +79,7 @@ fn parse() -> Result<Option<Request>, &'static str> {
             _ => return Err("unknown or duplicate option"),
         }
     }
-    Ok(Some(Request {
+    Ok(Action::Start(Request {
         mode,
         package,
         binary,
@@ -81,15 +89,15 @@ fn parse() -> Result<Option<Request>, &'static str> {
 
 fn main() -> ExitCode {
     match parse() {
-        Ok(Some(request)) => match execute(request) {
+        Ok(Action::Start(request)) => match execute(request) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("fastrust: {err}");
                 ExitCode::FAILURE
             }
         },
-        Ok(None) => {
-            println!("{HELP}");
+        Ok(Action::Print(message)) => {
+            println!("{message}");
             ExitCode::SUCCESS
         }
         Err(err) => {

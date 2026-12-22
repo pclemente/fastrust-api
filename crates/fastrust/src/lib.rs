@@ -64,6 +64,19 @@ pub mod __private {
         response::{IntoResponse, Response},
     };
 
+    /// Axum applies a tuple's status after converting its body. Restore JSON
+    /// failures before the route can apply a success status or drop the body.
+    pub fn finish_response(mut response: Response) -> Response {
+        if response
+            .extensions_mut()
+            .remove::<crate::input::JsonFailure>()
+            .is_some()
+        {
+            *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+        }
+        response
+    }
+
     pub async fn run_sync<F, R>(handler: F) -> Response
     where
         F: FnOnce() -> R + Send + 'static,

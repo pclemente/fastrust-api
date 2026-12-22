@@ -1,6 +1,13 @@
 # FastRust CLI
 
-From a Cargo application with one binary:
+Install the CLI once and check the version from any directory.
+
+```sh
+cargo install fastrust-cli --locked
+fastrust --version
+```
+
+From a Cargo application with one binary, choose a development or release build.
 
 ```sh
 fastrust dev        # Build in debug mode; rebuild and restart after edits.

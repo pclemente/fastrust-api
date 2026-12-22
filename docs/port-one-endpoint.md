@@ -1,5 +1,5 @@
 ---
-description: Port one FastAPI endpoint to Rust, replay a successful request and a rejection, and see what changed for the client in FastRust API v0.2.3.
+description: Port one FastAPI endpoint to Rust, replay a successful request and a rejection, and see what changed for the client in FastRust API v0.3.0.
 ---
 
 # Bring one FastAPI endpoint to Rust
@@ -12,10 +12,10 @@ created by [Sebastián Ramírez](https://github.com/tiangolo).
 
 ## Try the print shop
 
-With Rust 1.95 or later, start the [v0.2.3 starter](https://github.com/pclemente/fastrust-api/releases/tag/v0.2.3):
+With Rust 1.95 or later, start the [v0.3.0 starter](https://github.com/pclemente/fastrust-api/releases/tag/v0.3.0):
 
 ```sh
-git clone --branch v0.2.3 https://github.com/pclemente/fastrust-api
+git clone --branch v0.3.0 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
@@ -32,19 +32,33 @@ Zero returns **422** with `["body","copies"]` in the error. Open `/docs` on the
 running server and the same field has a minimum of one. The [migration guide](migration.md)
 shows the Python handler beside its Rust equivalent.
 
-## A case the patch caught
+## What happens if a client sends an array?
 
-In the comparison suite, `GET /v1/labels` declares a form body. Give the query
-string and the form a different `name` and you can see which one the handler
-reads. FastAPI reads the form. FastRust v0.2.2 read the query even though its
-own OpenAPI document described a body. In v0.2.3 both servers use the body's
-value, and both return 422 if you send the field only in the query.
-The [two requests are in the comparison suite](../conformance/cases.py).
-This is a compatibility test for an existing client; for a new search API,
-use a query parameter.
+Try one more request with the same number of copies.
+
+```sh
+curl -i localhost:8000/quotes -H 'Content-Type: application/json' -d '[3]'
+```
+
+In FastRust v0.2.3 this returned a quote. Serde can deserialize a named
+struct from a sequence by assigning each value to a field in order. The
+OpenAPI schema says the body must be an object, and a client should be
+able to rely on that.
+
+In v0.3.0 the response is **422** at `["body"]`. If you intend to accept an
+array, declare a vector or tuple. A list of objects can still report exactly
+which entry failed. For example, the [comparison suite](../conformance/cases.py)
+sends these two requests to `POST /v1/jobs` on separate Rust and FastAPI servers.
+
+| JSON body | Result on both servers |
+| --- | --- |
+| `{"displayName":"Issue 4","sheets":[{"copies":2},{"copies":3}],"internal_note":"draft"}` | 201 with `{"title":"Issue 4","copies":5}` |
+| `{"displayName":"Issue 4","sheets":[[3]],"internal_note":"draft"}` | 422 at `["body","sheets",0]` |
+
+## Bring a route of your own
 
 I'd like to see that same exercise with a route I didn't write. Take one
 endpoint from a service you know, save a success and a rejection, and send
 both to the port. Did your existing client work? [Share your endpoint result](https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml).
 An unchanged client is as useful to hear about as a mismatch. A redacted
-request and the two responses are enough; you don't need to publish the application.
+request and the two responses are enough. Keep application code and credentials private.

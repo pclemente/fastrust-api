@@ -18,6 +18,7 @@ When updating a migration, change the input and expected output in one place. Ea
 | --- | --- |
 | Repeated query parameters with headers and cookies | `/v1/presses/{id}` accepts two `tags` query keys, recognizes `x-trace` as a required header, and reads `theme` from a cookie. Rust's three named extractor models export the same parameter locations. |
 | Public response model | `POST /v1/jobs` accepts a wire alias and input-only `internal_note`; both responses and both response schemas contain only `title` and `copies`. An invalid nested copies count identifies the same list index and field. |
+| Named request models | `POST /v1/jobs` rejects positional arrays for a job or a sheet. Both servers return 422 at `["body"]` or `["body","sheets",0]` respectively. |
 | Pydantic's `model_fields_set` for a partial update | `PATCH /v1/jobs/{id}` uses `PatchField<String>` in Rust. Missing keeps the example's previous name, null clears it, and a string replaces it. |
 | Route-level `dependencies=[Depends(revision)]` | `#[get("/preflight", dependencies = [Header<Revision>])]` validates a header even though the handler does not consume its value. The requirement appears in each spec. |
 | A FastAPI synchronous `def` | A synchronous Rust `fn` receives already extracted inputs, then runs on Tokio's blocking pool. Both `/v1/worker/{id}` handlers report that their execution thread differs from the event-loop thread. Rust inputs captured by the blocking job must be owned, `Send` and `'static`. Async handlers continue to run directly. |

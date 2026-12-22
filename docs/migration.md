@@ -32,6 +32,17 @@ Both versions return 1350 euro cents for three copies. A Python model may
 accept a numeric string where Rust expects a JSON number. Test the inputs your
 clients actually send before switching traffic.
 
+Send named models as JSON objects. The print shop accepts `{"copies":3}`
+and rejects `[3]` with 422 at `["body"]`. This also applies to the elements
+of a list. In the [comparison service](../conformance/cases.py), sending
+`{"displayName":"Issue 4","sheets":[[3]]}` to `POST /v1/jobs` puts the
+error at `["body","sheets",0]`. A client that used positional fields with
+FastRust v0.2.3 must now send `"sheets":[{"copies":3}]`.
+
+Use a vector, an array or a tuple when order is part of the API. Free-form
+`serde_json::Value` fields and custom deserializers that read arbitrary
+JSON keep their own rules.
+
 ## Try the same client on both versions
 
 Start the Rust starter with `cargo dev` in the repository root. In another
@@ -89,7 +100,7 @@ files belong to the chosen database.
 ## Using the watcher in your own project
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.2.3 fastrust-cli --locked
+cargo install --git https://github.com/pclemente/fastrust-api --tag v0.3.0 fastrust-cli --locked
 fastrust dev --package my-app --bin my-server
 ```
 

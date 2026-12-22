@@ -6,7 +6,7 @@ body:
     attributes:
       label: Which endpoint did you try?
       description: Use an example path and leave out hostnames, credentials and customer data.
-      placeholder: POST /quotes, ported from FastAPI to FastRust API v0.2.3
+      placeholder: POST /quotes, ported from FastAPI to FastRust API v0.3.0
     validations:
       required: true
   - type: dropdown

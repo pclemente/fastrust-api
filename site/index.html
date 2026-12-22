@@ -25,14 +25,17 @@ footer{border-top:1px solid #ccc8bc;margin-top:4rem;padding-top:1rem;font-size:.
 <div class="hero"><span class="eyebrow">Rust · HTTP · OpenAPI 3.1</span><h1>The FastAPI experience, <em>in Rust.</em></h1>
 <p class="intro">Write a typed handler and get validation and an API reference from the same Rust model. Ship one release for servers, containers, and serverless functions.</p>
 <div class="actions"><a class="primary" href="guide/tutorial/first-steps/">Build your first endpoint →</a><a href="guide/">Developer guide</a><a href="reference.html">Sample API</a></div></div>
-<section><h2>Try a real request</h2><p>The print shop example prices a run in euro cents. Start it with <code>cargo dev</code>, open <code>/docs</code>, and change the price while the server is running.</p>
+<section><h2>Try a real request</h2><p>How much do three copies cost? <a href="https://github.com/pclemente/fastrust-api/releases/download/v0.3.0/fastrust-api-quote-demo.mp4">Watch the 14-second demo (MP4)</a> or run the print shop locally with Rust 1.95 or later.</p>
+<pre><code>git clone --branch v0.3.0 https://github.com/pclemente/fastrust-api
+cd fastrust-api
+cargo dev</code></pre>
+<p>Once the server starts, open <code>http://localhost:8000/docs</code> or ask for a quote in a second terminal. The price is in euro cents.</p>
 <pre><code>curl localhost:8000/quotes -H 'Content-Type: application/json' \
-  -d '{"copies":3}'
-
-{"total_cents":1350,"currency":"EUR"}</code></pre>
+  -d '{"copies":3}'</code></pre>
+<p>Three copies cost €13.50. The server returns <code>{"total_cents":1350,"currency":"EUR"}</code>.</p>
 <p>Now send <code>{"copies":0}</code>. The server returns 422 and names <code>body.copies</code> as the field that failed validation. <a href="openapi.json">See the same field in OpenAPI</a>.</p></section>
 <section><h2>Bring one endpoint</h2><p>Choose a FastAPI route you already maintain. Run a request that should succeed and one that should fail on both versions. Did the same client work without changes?</p>
-<p><a href="guide/port-one-endpoint/">Try the v0.2.3 porting exercise</a> · <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Share how your port went</a></p></section>
+<p><a href="guide/port-one-endpoint/">Try the v0.3.0 porting exercise</a> · <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Share how your port went</a></p></section>
 <section><h2>Find the right reference</h2><p><a href="rust/fastrust/">Rust types and methods</a> · <a href="guide/feature-index/">FastAPI feature index</a> · <a href="guide/deployment/">Deployment guide</a> · <a href="guide/performance/">Read the benchmark</a> · <a href="guide/troubleshooting/">Troubleshooting</a></p></section>
 <footer><span>Built by Pablo Clemente Pérez · MIT</span><span>Inspired by <a href="https://fastapi.tiangolo.com/">FastAPI</a>, created by <a href="https://github.com/tiangolo">Sebastián Ramírez</a>.</span></footer>
 </main></body></html>
