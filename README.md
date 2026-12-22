@@ -1,6 +1,6 @@
 # ![FastRust API — The FastAPI experience, in Rust.](docs/media/wordmark.svg)
 
-[![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Browse the sample API](https://pclemente.github.io/fastrust-api/reference.html) · [Releases](https://github.com/pclemente/fastrust-api/releases)
+[![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [crates.io](https://crates.io/crates/fastrust-api) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Browse the sample API](https://pclemente.github.io/fastrust-api/reference.html) · [Releases](https://github.com/pclemente/fastrust-api/releases)
 
 **FastRust API is a Rust web framework for building typed HTTP APIs.** Write a handler, put the rules on the request type, and get a running endpoint, field-level validation, an OpenAPI 3.1 contract, and interactive docs. Ship one release for servers, containers, and serverless functions.
 
@@ -49,14 +49,14 @@ From a directory **outside** the framework checkout, create an empty binary with
 
 ```toml
 [dependencies]
-fastrust = { package = "fastrust-api", git = "https://github.com/pclemente/fastrust-api", tag = "v0.3.0" }
+fastrust = { package = "fastrust-api", version = "0.3.0" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 validator = { version = "0.20", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 ```
 
-The package is `fastrust-api`; the dependency alias you import is `fastrust`. Put this complete program in `src/main.rs`:
+Cargo installs [fastrust-api](https://crates.io/crates/fastrust-api) under the import name `fastrust`. Put this complete program in `src/main.rs`.
 
 ```rust
 use fastrust::prelude::*;
@@ -92,7 +92,8 @@ Run `cargo run` and repeat the curl request above. `ValidatedJson` reads the bod
 For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the CLI once and start the watcher from your application's directory:
 
 ```sh
-cargo install --git https://github.com/pclemente/fastrust-api --tag v0.3.0 fastrust-cli --locked
+cargo install fastrust-cli --version 0.3.0 --locked
+fastrust --version
 fastrust dev
 ```
 
