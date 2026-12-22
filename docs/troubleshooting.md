@@ -2,7 +2,7 @@
 
 | Symptom | First check |
 | --- | --- |
-| Cargo fetched a crate with an unfamiliar API | Use the tagged Git dependency from [first steps](tutorial/first-steps.md). The package is `fastrust-api`; the Rust import is `fastrust`. |
+| Cargo fetched a crate with an unfamiliar API | Run `cargo add fastrust-api@0.3.0 --rename fastrust` in your project. In `Cargo.toml`, check that the `fastrust` dependency includes `package = "fastrust-api"`. See [first steps](tutorial/first-steps.md) for a working example. |
 | A derive macro can't find `serde`, `schemars` or `validator` | Add the corresponding dependency to the application manifest, with derives enabled. See [validation](validation.md). |
 | The compiler says a function is not a handler | Put the body extractor last. Check that data captured across `.await` is `Send`, especially lock guards. A custom extractor also needs `ApiInput` or an explicitly undocumented argument. |
 | Valid JSON gets a 422 | Inspect `detail[].loc`. JSON validity and model validity are different checks. A field of type `u32` won't accept the JSON string `"2"`. |

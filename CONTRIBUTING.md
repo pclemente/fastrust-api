@@ -61,4 +61,5 @@ cargo publish --dry-run --locked -p fastrust-macros -p fastrust-api -p fastrust-
 To publish that version to crates.io, a maintainer with a verified crates.io
 email can run the same command without `--dry-run`. Cargo publishes workspace
 dependencies in order. Verify that all three version pages are live before
-switching the install examples from the Git tag to the registry.
+updating the registry install commands in the README, website and guide.
+Try the commands in an empty Cargo project outside the workspace.

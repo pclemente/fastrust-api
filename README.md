@@ -4,6 +4,14 @@
 
 **FastRust API is a Rust web framework for building typed HTTP APIs.** Write a handler, put the rules on the request type, and get a running endpoint, field-level validation, an OpenAPI 3.1 contract, and interactive docs. Ship one release for servers, containers, and serverless functions.
 
+Add [`fastrust-api`](https://crates.io/crates/fastrust-api) to an existing Cargo project with Rust 1.95 or later.
+
+```sh
+cargo add fastrust-api@0.3.0 --rename fastrust
+```
+
+The examples use `fastrust` as the Rust import name. The package called `fastrust` on crates.io belongs to a different project. [Build your first endpoint](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/) or [run the print shop](#try-the-starter).
+
 What I like about FastAPI is the distance between an idea and a request I can try: write the model, open `/docs`, send the request, change the handler, try again. I wanted to keep that loop when moving a service to Rust. FastRust builds on axum, Serde, Schemars and validator. When you need a SQLx pool or a Tower middleware layer, you can use them directly.
 
 **Do I need Python or Go?** No. The framework, endpoint macros, CLI, HTTP server, and Lambda entry point are Rust. Python runs the FastAPI comparison, builds the project manual, and drives test tools. The one Go file is an HTTP load generator used to benchmark both servers. Neither language is needed to build or deploy your API. [See the architecture and dependency boundaries](docs/architecture.md).
