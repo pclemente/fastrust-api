@@ -116,7 +116,13 @@ An assistant can call `get_stock` with `{"item":"paper"}`. Both use the same
 [Rust function](examples/inventory/src/lib.rs). You decide which functions a
 client can discover as tools.
 
-[Watch the 21-second example](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-api-inventory.mp4) or stop the starter and run this from the checkout.
+[Download the standalone Rust project (14 KiB)](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-inventory-0.4.0.zip)
+or [watch the 21-second example](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-api-inventory.mp4).
+The ZIP includes a lockfile and three tests. Inside the extracted folder,
+run `cargo test --locked` and `cargo run --locked` with port 8000 free.
+
+If you already cloned this repository, stop the starter and run the example
+from the checkout.
 
 ```sh
 cargo run --locked -p fastrust-inventory

@@ -88,8 +88,11 @@ def check_browser(site):
             demo.get_by_role("radio", name="MCP tool").press("ArrowLeft")
             assert demo.get_by_text("GET /stock/paper").is_visible()
             assert json.loads(demo.locator(".http pre").last.inner_text()) == {"available": 5}
+            project = demo.get_by_role("link", name="Download ZIP").get_attribute("href")
+            assert project and project.endswith(".zip")
             demo.get_by_role("link", name="Run this example").click()
             page.get_by_role("heading", name="Serve a stock lookup", exact=False).wait_for()
+            assert page.get_by_role("link", name="Download the Rust project").get_attribute("href") == project
             page.goto(home)
             page.get_by_role("link",name="Build your first endpoint").click()
             page.get_by_role("heading",name="Your first endpoint",exact=False).wait_for()

@@ -13,12 +13,23 @@ access to the operations that place or cancel orders.
 
 [Watch the 21-second walkthrough](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-api-inventory.mp4) or start the shop yourself.
 
-From the [repository](https://github.com/pclemente/fastrust-api) with port
-8000 free, start the [inventory example](../examples/inventory).
+[Download the Rust project (14 KiB)](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-inventory-0.4.0.zip)
+and unzip it. With Rust 1.95 or later and port 8000 free, run the following
+commands from the directory containing the extracted folder.
 
 ```sh
-cargo run --locked -p fastrust-inventory
+cd fastrust-inventory
+cargo test --locked
+cargo run --locked
 ```
+
+The three tests check what each client can discover, validate the arguments
+and compare the two stock counts. The first build downloads crates from
+the registry.
+
+If you already cloned the [repository](https://github.com/pclemente/fastrust-api),
+run `cargo run --locked -p fastrust-inventory` at its root instead. Both
+versions use the [same application code](../examples/inventory/src).
 
 Open [Swagger UI](http://127.0.0.1:8000/docs) or run this in another terminal.
 
