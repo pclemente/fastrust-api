@@ -1,0 +1,14 @@
+[package]
+name = "fastrust-inventory"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[features]
+default = ["fastrust/docs-ui"]
+
+[dependencies]
+fastrust = { workspace = true, features = ["mcp"] }
+schemars.workspace = true
+serde.workspace = true
+tokio.workspace = true

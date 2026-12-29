@@ -1,5 +1,10 @@
-//! HTTP-only counterpart to reference.py. See cases.py for the shared contract.
-use fastrust::{http::StatusCode, prelude::*};
+//! Counterpart to reference.py. Compare the HTTP and MCP contracts in run.py.
+use fastrust_inventory as inventory;
+
+use fastrust::{
+    axum::response::IntoResponse, extra::RequestScoped, http::StatusCode,
+    model_types::NaiveDateTime, prelude::*,
+};
 use std::{io, thread};
 use tokio::net::TcpListener;
 
@@ -103,6 +108,19 @@ async fn rename_job(Path(_): Path<u32>, Json(patch): Json<Rename>) -> Json<Optio
 #[delete("/jobs/{id}", status = 204, operation_id = "remove_job")]
 async fn remove_job(Path(_): Path<u32>) {}
 
+#[post("/reset", status = 205, operation_id = "reset")]
+async fn reset() {}
+
+#[post("/reset-if-empty", operation_id = "reset_if_empty", response = Json<bool>, responses = [(205, ())])]
+async fn reset_if_empty() -> impl IntoResponse {
+    // A length set by the application before the final status was known.
+    (
+        StatusCode::RESET_CONTENT,
+        [("content-length", "11")],
+        Json(true),
+    )
+}
+
 #[derive(Deserialize, Serialize, JsonSchema, Validate)]
 struct Label {
     #[validate(length(min = 1, max = 30))]
@@ -118,6 +136,9 @@ async fn find_label(ValidatedForm(label): ValidatedForm<Label>) -> Json<Label> {
     Json(label)
 }
 
+#[head("/labels", status = 204, operation_id = "probe_labels")]
+async fn probe_labels() {}
+
 #[derive(Deserialize, JsonSchema)]
 struct Revision {
     #[serde(rename = "x-revision")]
@@ -132,6 +153,53 @@ async fn preflight() -> StatusCode {
 #[get("/credential-kind", operation_id = "credential_kind")]
 async fn credential_kind(_: Basic) -> Json<&'static str> {
     Json("basic")
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(untagged)]
+enum Copies {
+    Number(#[serde(deserialize_with = "coerce::Int::<u32>::deserialize")] u32),
+    Label(String),
+}
+
+fn default_copies() -> Copies {
+    Copies::Label("1".into())
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Schedule {
+    #[serde(default = "default_copies")]
+    copies: Copies,
+}
+
+#[get("/schedule/{when}", operation_id = "schedule")]
+async fn schedule(
+    Path(when): Path<NaiveDateTime>,
+    Query(options): Query<Schedule>,
+) -> Json<(NaiveDateTime, Copies)> {
+    Json((when, options.copies))
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Tenant {
+    #[serde(rename = "x-tenant")]
+    tenant: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct TenantCheck {
+    value: String,
+    same: bool,
+}
+
+type TenantGuard = RequestScoped<Header<Tenant>>;
+
+#[get("/dependency", operation_id = "dependency")]
+async fn dependency(a: TenantGuard, b: TenantGuard) -> Json<TenantCheck> {
+    Json(TenantCheck {
+        value: a.0.tenant.clone(),
+        same: std::ptr::eq(&*a, &*b),
+    })
 }
 
 #[get("/worker/{id}", operation_id = "worker")]
@@ -150,19 +218,29 @@ async fn main() -> io::Result<()> {
         .route(create_job())
         .route(rename_job())
         .route(remove_job())
+        .route(reset())
+        .route(reset_if_empty())
         .route(read_label())
         .route(find_label())
+        .route(probe_labels())
+        .route(schedule())
+        .route(dependency())
+        .route(inventory::stock())
         .route(preflight())
         .route(credential_kind())
         .route(worker());
-    let api = FastRust::new("Conformance", "1").include_router("/v1", routes);
+    let api = FastRust::new("Conformance", "1")
+        .include_router("/v1", routes)
+        .mcp(inventory::tools());
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port_file =
         std::env::var_os("PORT_FILE").ok_or_else(|| io::Error::other("set PORT_FILE"))?;
     std::fs::write(port_file, listener.local_addr()?.port().to_string())?;
     fastrust::axum::serve(
         listener,
-        api.into_router().layer(Extension(thread::current().id())),
+        api.into_router()
+            .layer(TenantGuard::max_concurrency(1))
+            .layer(Extension(thread::current().id())),
     )
     .await
 }

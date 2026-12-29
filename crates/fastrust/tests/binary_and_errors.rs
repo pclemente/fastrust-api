@@ -80,3 +80,58 @@ async fn domain_error_retains_public_json_and_headers() {
     let v: Value = serde_json::from_slice(&to_bytes(res.into_body(), 1024).await.unwrap()).unwrap();
     assert_eq!(v, json!({"detail":{"retry_seconds":30}}));
 }
+
+#[derive(JsonSchema)]
+struct BrokenDetail;
+
+impl Serialize for BrokenDetail {
+    fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("private serialization detail"))
+    }
+}
+
+#[get("/broken-error")]
+async fn broken_error() -> (StatusCode, HttpError<BrokenDetail>) {
+    (
+        StatusCode::ACCEPTED,
+        HttpError::with_detail(StatusCode::BAD_REQUEST, BrokenDetail),
+    )
+}
+
+#[tokio::test]
+async fn error_serialization_failure_keeps_a_generic_500_even_inside_a_status_tuple() {
+    use axum::response::IntoResponse;
+
+    let direct = HttpError::with_detail(StatusCode::BAD_REQUEST, BrokenDetail).into_response();
+    let routed = FastRust::new("Errors", "1")
+        .route(broken_error())
+        .into_router()
+        .oneshot(Request::get("/broken-error").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    for response in [direct, routed] {
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body).unwrap(),
+            json!({"detail":"Internal server error"})
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_broken_validation_formatter_does_not_return_serde_diagnostics() {
+    let app = FastRust::new("Attachments", "1")
+        .route(echo())
+        .on_validation_error(|_| BrokenDetail)
+        .into_router();
+    let request = Request::post("/attachments")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = to_bytes(response.into_body(), 1024).await.unwrap();
+    assert_eq!(body, r#"{"detail":"Internal server error"}"#);
+}

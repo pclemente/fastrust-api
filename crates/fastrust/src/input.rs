@@ -2,10 +2,7 @@
 //! also run [`validator::Validate`] before the handler is called.
 
 use axum::{
-    extract::{
-        FromRequest, FromRequestParts, RawPathParams, Request, path::ErrorKind,
-        rejection::PathRejection,
-    },
+    extract::{FromRequest, FromRequestParts, Request},
     http::{StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
@@ -19,6 +16,7 @@ use crate::{ApiInput, ApiOutput, OperationDoc, Schemas};
 #[cfg(feature = "coerce")]
 pub mod coerce;
 mod json_objects;
+mod parameters;
 #[cfg(feature = "multipart")]
 mod uploads;
 #[cfg(feature = "multipart")]
@@ -549,89 +547,6 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Form<T> {
     }
 }
 
-impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for Query<T> {
-    type Rejection = RequestError;
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        decode("query", parts.uri.query().unwrap_or_default().as_bytes()).map(Self)
-    }
-}
-impl<S: Send + Sync, T: DeserializeOwned + Send> FromRequestParts<S> for Path<T> {
-    type Rejection = RequestError;
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        match axum::extract::Path::<T>::from_request_parts(parts, state).await {
-            Ok(path) => Ok(Self(path.0)),
-            Err(err) if err.status().is_server_error() => Err(RequestError::one(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                vec!["path".into()],
-                "path_configuration",
-                "Invalid path parameter configuration",
-            )),
-            Err(err) => {
-                let mut loc = vec!["path".into()];
-                if let PathRejection::FailedToDeserializePathParams(err) = err {
-                    match err.into_kind() {
-                        ErrorKind::ParseErrorAtKey { key, .. }
-                        | ErrorKind::InvalidUtf8InPathParam { key }
-                        | ErrorKind::DeserializeError { key, .. } => loc.push(Location::Name(key)),
-                        kind @ (ErrorKind::ParseErrorAtIndex { .. }
-                        | ErrorKind::ParseError { .. }) => {
-                            let i = if let ErrorKind::ParseErrorAtIndex { index, .. } = kind {
-                                index
-                            } else {
-                                0
-                            };
-                            if let Ok(raw) = RawPathParams::from_request_parts(parts, state).await
-                                && let Some((name, _)) = raw.iter().nth(i)
-                            {
-                                loc.push(name.into());
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                Err(RequestError::one(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    loc,
-                    "path_value",
-                    "Invalid path parameter",
-                ))
-            }
-        }
-    }
-}
-
-impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for Header<T> {
-    type Rejection = RequestError;
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        let mut pairs = form_urlencoded::Serializer::new(String::new());
-        for (key, value) in &parts.headers {
-            if let Ok(s) = value.to_str() {
-                pairs.append_pair(key.as_str(), s);
-            }
-        }
-        decode("header", pairs.finish().as_bytes()).map(Self)
-    }
-}
-
-impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for Cookie<T> {
-    type Rejection = RequestError;
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        let mut pairs = form_urlencoded::Serializer::new(String::new());
-        for line in parts.headers.get_all(header::COOKIE) {
-            let line = line.to_str().map_err(|_| {
-                RequestError::invalid("cookie", "cookie_invalid", "Invalid cookie header")
-            })?;
-            for cookie in cookie::Cookie::split_parse(line) {
-                let c = cookie.map_err(|_| {
-                    RequestError::invalid("cookie", "cookie_invalid", "Invalid cookie header")
-                })?;
-                pairs.append_pair(c.name(), c.value_trimmed());
-            }
-        }
-        decode("cookie", pairs.finish().as_bytes()).map(Self)
-    }
-}
-
 macro_rules! validated {
     (parts: $wrapper:ident, $base:ident, $source:literal) => {
         impl<S: Send + Sync, T: DeserializeOwned + Validate + Send> FromRequestParts<S>
@@ -775,8 +690,10 @@ impl<T: Validate> Validate for PatchField<T> {
 #[cfg(feature = "model-types")]
 /// Common wire types with Serde parsing and OpenAPI formats. Enable the
 /// `model-types` feature, or enable Schemars' individual integrations directly.
+/// Use `NaiveDateTime` for local dates and times without a UTC offset and
+/// `DateTime<Utc>` for instants with an explicit offset.
 pub mod model_types {
-    pub use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
+    pub use chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
     pub use url::Url;
     pub use uuid::Uuid;
 }

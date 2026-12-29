@@ -11,6 +11,7 @@ mod background;
 pub use background::BackgroundTasks;
 mod base64_bytes;
 pub use base64_bytes::Base64Bytes;
+mod dependency;
 #[cfg(feature = "docs-ui")]
 mod docs_ui;
 pub mod extra;
@@ -18,6 +19,7 @@ pub mod input;
 mod openapi;
 mod redirect;
 pub use redirect::RedirectTo;
+mod response;
 pub mod security;
 mod slash;
 mod webhook;
@@ -27,12 +29,16 @@ pub mod stream;
 #[cfg(feature = "json-lines")]
 pub use stream::JsonLines;
 
+#[cfg(feature = "mcp")]
+pub use app::Mcp;
 pub use app::{ApiRouter, FastRust, Route};
 pub use axum;
 pub use axum::http;
 pub use fastrust_macros::*;
 pub use input::*;
 pub use openapi::{ApiInput, ApiOutput, Operation, OperationDoc, Schemas};
+#[cfg(feature = "mcp")]
+pub use rmcp;
 pub use schemars;
 pub use security::*;
 pub use serde;
@@ -59,32 +65,5 @@ pub mod prelude {
 /// Runtime support referenced by the endpoint macros.
 #[doc(hidden)]
 pub mod __private {
-    use axum::{
-        http::StatusCode,
-        response::{IntoResponse, Response},
-    };
-
-    /// Axum applies a tuple's status after converting its body. Restore JSON
-    /// failures before the route can apply a success status or drop the body.
-    pub fn finish_response(mut response: Response) -> Response {
-        if response
-            .extensions_mut()
-            .remove::<crate::input::JsonFailure>()
-            .is_some()
-        {
-            *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-        }
-        response
-    }
-
-    pub async fn run_sync<F, R>(handler: F) -> Response
-    where
-        F: FnOnce() -> R + Send + 'static,
-        R: IntoResponse,
-    {
-        match tokio::task::spawn_blocking(move || handler().into_response()).await {
-            Ok(response) => response,
-            Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response(),
-        }
-    }
+    pub use crate::response::{finish_response, run_sync};
 }

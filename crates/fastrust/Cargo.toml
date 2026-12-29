@@ -8,8 +8,8 @@ homepage.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 readme = "README.md"
-description = "Typed Rust APIs with request validation and OpenAPI, built on axum."
-keywords = ["api", "axum", "openapi", "validation", "web"]
+description = "FastAPI-inspired Rust APIs on axum with validation, OpenAPI and optional MCP tools."
+keywords = ["api", "axum", "openapi", "fastapi", "mcp"]
 categories = ["web-programming::http-server"]
 
 [package.metadata.docs.rs]
@@ -23,6 +23,7 @@ coerce = ["serde_json/float_roundtrip"]
 default = ["docs-ui"]
 docs-ui = []
 json-lines = ["dep:futures-util"]
+mcp = ["dep:rmcp"]
 multipart = ["axum/multipart"]
 ws = ["axum/ws"]
 model-types = ["dep:uuid", "dep:chrono", "dep:url", "schemars/uuid1", "schemars/chrono04", "schemars/url2"]
@@ -33,7 +34,7 @@ axum = { version = "0.8", features = ["form", "json", "query", "macros"] }
 bytes = "1"
 base64 = "0.22"
 cookie = "0.18"
-fastrust-macros = { version = "0.3.0", path = "../fastrust-macros" }
+fastrust-macros = { version = "0.4.0", path = "../fastrust-macros" }
 form_urlencoded = "1"
 http = "1"
 http-body = "1"
@@ -41,12 +42,13 @@ mime = "0.3"
 # Use the same routing grammar as axum for alternate-slash lookup.
 matchit = "=0.8.4"
 percent-encoding = "2"
+rmcp = { version = "3.17.1", default-features = false, features = ["macros", "transport-streamable-http-server"], optional = true }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_html_form = "0.2"
 serde_json = "1"
 serde_path_to_error = "0.1"
-tokio = { version = "1", features = ["net", "rt"] }
+tokio = { version = "1", features = ["net", "rt", "sync"] }
 validator = { version = "0.20", features = ["derive"] }
 
 uuid = { version = "1", features = ["serde"], optional = true }
@@ -56,3 +58,8 @@ url = { version = "2", features = ["serde"], optional = true }
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "io-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
+
+[[bench]]
+name = "routers"
+path = "benches/routers.rs"
+harness = false

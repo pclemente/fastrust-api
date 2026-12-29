@@ -1,21 +1,11 @@
 //! Offline documentation with paths relative to the mount point.
 use axum::{
-    Router,
     http::{HeaderName, header},
     response::{Html, IntoResponse},
-    routing::get,
+    routing::{MethodRouter, get},
 };
 use bytes::Bytes;
 use serde_json::{Map, Value};
-
-pub(crate) const SWAGGER_ASSETS: &[&str] = &[
-    "/_fastrust/swagger-init.js",
-    "/_fastrust/oauth2-redirect.html",
-    "/_fastrust/oauth2-redirect.js",
-    "/_fastrust/swagger-ui.css",
-    "/_fastrust/swagger-ui-bundle.js",
-];
-pub(crate) const REDOC_ASSET: &str = "/_fastrust/redoc.standalone.js";
 
 const SWAGGER_INIT: &str = r##"const config=document.getElementById("swagger-ui").dataset;const settings=JSON.parse(document.getElementById("swagger-options").textContent);SwaggerUIBundle({deepLinking:true,...settings,url:config.schema,dom_id:"#swagger-ui",oauth2RedirectUrl:new URL(config.oauth,document.baseURI).href,validatorUrl:null,queryConfigEnabled:false});"##;
 
@@ -73,61 +63,58 @@ fn compressed(media_type: &'static str, body: &'static [u8]) -> impl IntoRespons
     )
 }
 
-fn page(router: Router, path: &str, html: String) -> Router {
+fn page(html: String) -> MethodRouter {
     let bytes = Bytes::from(html);
-    router.route(
-        path,
-        get(move || {
-            let page = Html(bytes.clone());
-            async move { page }
-        }),
-    )
+    get(move || {
+        let page = Html(bytes.clone());
+        async move { page }
+    })
 }
 
-pub(crate) fn attach(
-    mut router: Router,
+pub(crate) fn append_routes(
+    routes: &mut Vec<(String, MethodRouter)>,
     openapi: &str,
     swagger: Option<&str>,
     redoc: Option<&str>,
     parameters: &Map<String, Value>,
-) -> Router {
+) {
+    let mut add = |path: &str, handler| routes.push((path.to_owned(), handler));
     if let Some(path) = swagger {
-        router = page(router, path, swagger_page(path, openapi, parameters))
-            .route(
-                "/_fastrust/swagger-init.js",
-                get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], SWAGGER_INIT) }),
-            )
-            .route(
-                "/_fastrust/oauth2-redirect.html",
-                get(|| async { Html(include_str!("../assets/oauth2-redirect.html")) }),
-            )
-            .route(
-                "/_fastrust/oauth2-redirect.js",
-                get(|| async {
-                    compressed(
-                        "text/javascript",
-                        include_bytes!("../assets/oauth2-redirect.js.gz"),
-                    )
-                }),
-            )
-            .route(
-                "/_fastrust/swagger-ui.css",
-                get(|| async {
-                    compressed("text/css", include_bytes!("../assets/swagger-ui.css.gz"))
-                }),
-            )
-            .route(
-                "/_fastrust/swagger-ui-bundle.js",
-                get(|| async {
-                    compressed(
-                        "text/javascript",
-                        include_bytes!("../assets/swagger-ui-bundle.js.gz"),
-                    )
-                }),
-            );
+        add(path, page(swagger_page(path, openapi, parameters)));
+        add(
+            "/_fastrust/swagger-init.js",
+            get(|| async { ([(header::CONTENT_TYPE, "text/javascript")], SWAGGER_INIT) }),
+        );
+        add(
+            "/_fastrust/oauth2-redirect.html",
+            get(|| async { Html(include_str!("../assets/oauth2-redirect.html")) }),
+        );
+        add(
+            "/_fastrust/oauth2-redirect.js",
+            get(|| async {
+                compressed(
+                    "text/javascript",
+                    include_bytes!("../assets/oauth2-redirect.js.gz"),
+                )
+            }),
+        );
+        add(
+            "/_fastrust/swagger-ui.css",
+            get(|| async { compressed("text/css", include_bytes!("../assets/swagger-ui.css.gz")) }),
+        );
+        add(
+            "/_fastrust/swagger-ui-bundle.js",
+            get(|| async {
+                compressed(
+                    "text/javascript",
+                    include_bytes!("../assets/swagger-ui-bundle.js.gz"),
+                )
+            }),
+        );
     }
     if let Some(path) = redoc {
-        router = page(router, path, redoc_page(path, openapi)).route(
+        add(path, page(redoc_page(path, openapi)));
+        add(
             "/_fastrust/redoc.standalone.js",
             get(|| async {
                 compressed(
@@ -137,5 +124,4 @@ pub(crate) fn attach(
             }),
         );
     }
-    router
 }

@@ -1,8 +1,12 @@
 //! Types contributed by extractors and response types to the OpenAPI document.
 
 use axum::http::StatusCode;
-use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
+use schemars::JsonSchema;
 use serde_json::{Map, Value, json};
+
+mod parameters;
+mod schema;
+pub use schema::Schemas;
 
 /// Describe the part of a request consumed by an axum extractor.
 pub trait ApiInput {
@@ -10,145 +14,16 @@ pub trait ApiInput {
     /// internally. Other endpoints need no queue or task middleware.
     const USES_BACKGROUND_TASKS: bool = false;
 
+    /// Set this for custom extractors that resolve a [`crate::extra::RequestScoped`]
+    /// resource internally. Only these routes need a resource stack.
+    const USES_REQUEST_SCOPE: bool = false;
+
     fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas);
 }
 
 /// Describe the HTTP responses a handler may return.
 pub trait ApiOutput {
     fn describe_output(op: &mut OperationDoc, schemas: &mut Schemas);
-}
-
-/// Shared schema registry for one document. Input and output schemas honor their
-/// respective Serde contracts (including rename and skip_serializing).
-pub struct Schemas {
-    input: SchemaGenerator,
-    output: SchemaGenerator,
-    security: Map<String, Value>,
-}
-
-impl Default for Schemas {
-    fn default() -> Self {
-        let mut settings = SchemaSettings::draft2020_12();
-        settings.definitions_path = "/components/schemas".into();
-        Self {
-            input: settings.clone().for_deserialize().into_generator(),
-            output: settings.for_serialize().into_generator(),
-            security: Map::new(),
-        }
-    }
-}
-
-const REF_PREFIX: &str = "#/components/schemas/";
-
-// OpenAPI component keys allow only letters, digits, dots, hyphens and
-// underscores. Use an injective escape for renamed/generic model names,
-// including any literal name that starts with our escape marker.
-fn component_name(name: &str) -> String {
-    const MARKER: &str = "encoded-";
-    if !name.is_empty()
-        && !name.starts_with(MARKER)
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
-    {
-        return name.into();
-    }
-    use std::fmt::Write;
-    let mut key = String::from(MARKER);
-    for byte in name.bytes() {
-        write!(key, "{byte:02x}").expect("writing to a String cannot fail");
-    }
-    key
-}
-
-// Keep separate namespaces: the same Rust type can serialize and deserialize
-// differently, even if its own schema only refers to another asymmetric type.
-fn qualify(mut schema: Value, namespace: &str) -> Value {
-    fn visit(schema: &mut Value, namespace: &str) {
-        let Some(map) = schema.as_object_mut() else {
-            return;
-        };
-        if let Some(Value::String(reference)) = map.get_mut("$ref")
-            && let Some(name) = reference.strip_prefix(REF_PREFIX)
-        {
-            // A schema ref is a URI fragment containing a JSON Pointer.
-            // Decode just the component segment; leave any sub-pointer intact.
-            let (encoded, suffix) = name
-                .split_once('/')
-                .map_or((name, ""), |(head, _)| (head, &name[head.len()..]));
-            let decoded = percent_encoding::percent_decode_str(encoded).decode_utf8_lossy();
-            let raw = decoded.replace("~1", "/").replace("~0", "~");
-            *reference = format!("{REF_PREFIX}{namespace}.{}{suffix}", component_name(&raw));
-        }
-        // Visit only schema-bearing keywords. An example or default value
-        // containing a literal "$ref" is data and must remain unchanged.
-        for key in [
-            "$defs",
-            "definitions",
-            "properties",
-            "patternProperties",
-            "dependentSchemas",
-        ] {
-            if let Some(Value::Object(named)) = map.get_mut(key) {
-                named.values_mut().for_each(|s| visit(s, namespace));
-            }
-        }
-        for key in ["allOf", "anyOf", "oneOf", "prefixItems"] {
-            if let Some(Value::Array(list)) = map.get_mut(key) {
-                list.iter_mut().for_each(|s| visit(s, namespace));
-            }
-        }
-        for key in [
-            "items",
-            "contains",
-            "additionalProperties",
-            "unevaluatedProperties",
-            "unevaluatedItems",
-            "propertyNames",
-            "if",
-            "then",
-            "else",
-            "not",
-            "contentSchema",
-        ] {
-            if let Some(value) = map.get_mut(key) {
-                visit(value, namespace);
-            }
-        }
-    }
-    visit(&mut schema, namespace);
-    schema
-}
-
-impl Schemas {
-    /// Register a deserialized type and return its OpenAPI schema or reference.
-    pub fn input<T: JsonSchema>(&mut self) -> Value {
-        qualify(self.input.subschema_for::<T>().into(), "Input")
-    }
-
-    /// Expand the top-level input model inline; nested references are registered
-    /// and qualified in this document. Useful for form and parameter models.
-    pub fn inline_input<T: JsonSchema>(&mut self) -> Value {
-        qualify(T::json_schema(&mut self.input).into(), "Input")
-    }
-
-    /// Register a serialized type and return its OpenAPI schema or reference.
-    pub fn output<T: JsonSchema>(&mut self) -> Value {
-        qualify(self.output.subschema_for::<T>().into(), "Output")
-    }
-
-    pub(crate) fn components(self) -> Value {
-        let mut definitions = Map::new();
-        for (prefix, generator) in [("Input", self.input), ("Output", self.output)] {
-            for (name, schema) in generator.definitions() {
-                definitions.insert(
-                    format!("{prefix}.{}", component_name(name)),
-                    qualify(schema.clone(), prefix),
-                );
-            }
-        }
-        json!({"schemas": definitions, "securitySchemes": self.security})
-    }
 }
 
 type DescribeInput = fn(&str, &mut OperationDoc, &mut Schemas);
@@ -161,6 +36,7 @@ pub struct Operation {
     pub(crate) id: String,
     pub(crate) inferred_id: bool,
     pub(crate) background_tasks: bool,
+    pub(crate) request_scope: bool,
     inputs: Vec<(String, DescribeInput)>,
     output: Option<DescribeOutput>,
     additional: Vec<(u16, DescribeOutput)>,
@@ -178,6 +54,7 @@ impl Operation {
             id: id.into(),
             inferred_id: false,
             background_tasks: false,
+            request_scope: false,
             inputs: Vec::new(),
             output: None,
             additional: Vec::new(),
@@ -200,6 +77,7 @@ impl Operation {
 
     pub fn input<T: ApiInput>(&mut self, name: &str) {
         self.background_tasks |= T::USES_BACKGROUND_TASKS;
+        self.request_scope |= T::USES_REQUEST_SCOPE;
         self.inputs.push((name.into(), T::describe_input));
     }
 
@@ -327,7 +205,8 @@ impl Operation {
                 .entry(status.to_string())
                 .or_insert_with(|| describe_response(status, describe));
         }
-        let mut doc = json!({"operationId": self.id, "responses": op.responses});
+        let mut doc = json!({"operationId": self.id});
+        doc["responses"] = Value::Object(op.responses);
         if let Some(text) = &self.summary {
             doc["summary"] = json!(text);
         }
@@ -347,11 +226,12 @@ impl Operation {
             doc["requestBody"] = body;
         }
         if !op.security.is_empty() {
-            doc["security"] = if op.security == op.required_security {
-                json!([op.security])
-            } else {
-                json!([op.security, op.required_security])
-            };
+            let optional = op.security != op.required_security;
+            let mut alternatives = vec![Value::Object(op.security)];
+            if optional {
+                alternatives.push(Value::Object(op.required_security));
+            }
+            doc["security"] = Value::Array(alternatives);
         }
         doc
     }
@@ -377,157 +257,20 @@ fn bare_response(status: u16) -> Value {
     json!({"description": description})
 }
 
+fn content_response(description: &str, media_type: &str, schema: Value) -> Value {
+    let mut response = json!({"description": description});
+    response["content"][media_type]["schema"] = schema;
+    response
+}
+
 fn for_status(mut response: Value, status: u16) -> Value {
-    if matches!(status, 204 | 205 | 304) || status < 200 {
+    if !crate::response::allows_body(status) {
         response
             .as_object_mut()
             .expect("response object")
             .remove("content");
     }
     response
-}
-
-fn annotation(key: &str) -> bool {
-    matches!(
-        key,
-        "title" | "description" | "default" | "examples" | "deprecated" | "$comment"
-    )
-}
-
-// Option<T> can have a two-element type array. Keep other unions and custom
-// schemas opaque rather than guessing which wire representation they accept.
-fn simple_type(schema: &Value) -> Option<&str> {
-    let ty = schema.get("type")?;
-    if let Some(name) = ty.as_str() {
-        return Some(name);
-    }
-    match ty.as_array()?.as_slice() {
-        [a, b] if a == "null" => b.as_str(),
-        [a, b] if b == "null" => a.as_str(),
-        _ => None,
-    }
-}
-
-fn parameter_schema_covers(wider: &Value, narrower: &Value) -> bool {
-    if wider == narrower || wider == &Value::Bool(true) {
-        return true;
-    }
-    let Some(fields) = wider.as_object() else {
-        return false;
-    };
-    // A string extractor accepts the wire spelling of any single primitive,
-    // but not repeated keys or constraints imposed on the string itself.
-    if simple_type(wider) == Some("string")
-        && fields.keys().all(|key| key == "type" || annotation(key))
-        && matches!(
-            simple_type(narrower),
-            Some("boolean" | "integer" | "number")
-        )
-    {
-        return true;
-    }
-    fields.iter().all(|(key, limit)| {
-        if annotation(key) || narrower.get(key) == Some(limit) {
-            return true;
-        }
-        let Some(value) = narrower.get(key) else {
-            return false;
-        };
-        if key == "type" {
-            return limit
-                .as_array()
-                .is_some_and(|allowed| allowed.contains(value));
-        }
-        // Only compare like numeric representations. Preserve integer bounds
-        // above 2^53 exactly instead of rounding them through a float.
-        let integer = |n: &Value| {
-            n.as_i64()
-                .map(i128::from)
-                .or_else(|| n.as_u64().map(i128::from))
-        };
-        let ordering = match (integer(value), integer(limit)) {
-            (Some(a), Some(b)) => Some(a.cmp(&b)),
-            (None, None) => value
-                .as_f64()
-                .zip(limit.as_f64())
-                .and_then(|(a, b)| a.partial_cmp(&b)),
-            _ => None,
-        };
-        match key.as_str() {
-            "minimum" | "exclusiveMinimum" | "minLength" | "minItems" => {
-                ordering.is_some_and(|o| o.is_ge())
-            }
-            "maximum" | "exclusiveMaximum" | "maxLength" | "maxItems" => {
-                ordering.is_some_and(|o| o.is_le())
-            }
-            _ => false,
-        }
-    })
-}
-
-// Both extractors run. For overlapping rules (e.g. minimum on a guard and
-// maximum on the handler) preserve the intersection instead of choosing one.
-fn intersect_parameters(left: &Value, right: &Value, required: bool) -> Option<Value> {
-    let ty = match (simple_type(left), simple_type(right)) {
-        (Some(a), Some(b)) => {
-            let nullable = |s: &Value| {
-                s["type"]
-                    .as_array()
-                    .is_some_and(|t| t.iter().any(|v| v == "null"))
-            };
-            let kind = match (a, b) {
-                _ if a == b => a,
-                ("integer", "number") | ("number", "integer") => "integer",
-                ("boolean", "integer" | "number") | ("integer" | "number", "boolean") => {
-                    if nullable(left) && nullable(right) {
-                        return Some(json!({"type": "null", "allOf": [left, right]}));
-                    }
-                    // Two defaulted fields still accept a request which omits
-                    // the key, even if no provided value satisfies both.
-                    return (!required).then_some(Value::Bool(false));
-                }
-                // The same key can be decoded as one array item, as raw text,
-                // or as a typed scalar. An allOf of those JSON types would
-                // reject every value even when their wire spellings overlap.
-                _ => {
-                    let rank = |kind| match kind {
-                        "integer" | "number" | "boolean" => 3,
-                        "string" => 2,
-                        "array" => 1,
-                        _ => 0,
-                    };
-                    return Some(if rank(a) > rank(b) {
-                        also_parsed_as(left, right)
-                    } else {
-                        also_parsed_as(right, left)
-                    });
-                }
-            };
-            if nullable(left) && nullable(right) {
-                json!([kind, "null"])
-            } else {
-                json!(kind)
-            }
-        }
-        // A reference or a compound schema need not expose its wire type.
-        _ => return Some(also_parsed_as(right, left)),
-    };
-    Some(json!({"type": ty, "allOf": [left, right]}))
-}
-
-fn also_parsed_as(primary: &Value, other: &Value) -> Value {
-    let mut schema = if primary.is_object() {
-        primary.clone()
-    } else {
-        json!({"allOf": [primary]})
-    };
-    let mut extra = schema["x-fastrust-also-parsed-as"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    extra.push(other.clone());
-    schema["x-fastrust-also-parsed-as"] = Value::Array(extra);
-    schema
 }
 
 #[derive(Clone, Copy)]
@@ -592,95 +335,8 @@ impl OperationDoc {
         }
     }
 
-    /// Describe a single query, path, header or cookie parameter. If several
-    /// extractors read it, publish the narrower schema or the intersection of
-    /// their constraints. Conflicting known types require a shared field type.
-    pub fn parameter(&mut self, location: &str, name: &str, required: bool, schema: Value) {
-        let required = location == "path" || (required && !self.optional);
-        if let Some(existing) = self
-            .parameters
-            .iter_mut()
-            .find(|p| p["name"] == name && p["in"] == location)
-        {
-            if required {
-                existing["required"] = json!(true);
-            }
-            if parameter_schema_covers(&existing["schema"], &schema) {
-                if let Some(description) = schema.get("description") {
-                    existing["description"] = description.clone();
-                }
-                existing["schema"] = schema;
-            } else if !parameter_schema_covers(&schema, &existing["schema"]) {
-                existing["schema"] = intersect_parameters(&existing["schema"], &schema, existing["required"] == true).unwrap_or_else(|| panic!(
-                    "incompatible declarations for {location} parameter '{name}' on '{}'; use the same field type and validation rules in both extractors",
-                    self.path,
-                ));
-            }
-        } else {
-            let mut parameter =
-                json!({"name": name, "in": location, "required": required, "schema": schema});
-            if let Some(description) = schema.get("description") {
-                parameter["description"] = description.clone();
-            }
-            self.parameters.push(parameter);
-        }
-    }
-
-    /// Expand a typed struct into named parameters; scalar and tuple path
-    /// extractors use the capture names from the actual route.
-    pub fn parameters<T: JsonSchema>(&mut self, location: &str, name: &str, schemas: &mut Schemas) {
-        let schema = schemas.inline_input::<T>();
-        if let Some(fields) = schema.get("properties").and_then(Value::as_object) {
-            for (field, property) in fields {
-                let is_path = location == "path";
-                assert!(
-                    !is_path || captures(&self.path).any(|capture| capture == field),
-                    "path field '{field}' does not match a capture in '{}'",
-                    self.path
-                );
-                let required = is_path
-                    || schema["required"]
-                        .as_array()
-                        .is_some_and(|xs| xs.iter().any(|v| v == field));
-                self.parameter(location, field, required, property.clone());
-            }
-        } else if location == "path" {
-            let names: Vec<_> = captures(&self.path).map(str::to_owned).collect();
-            if let Some(items) = schema.get("prefixItems").and_then(Value::as_array) {
-                assert_eq!(
-                    names.len(),
-                    items.len(),
-                    "path tuple length must match captures in '{}'",
-                    self.path
-                );
-                for (capture, item) in names.iter().zip(items) {
-                    self.parameter(location, capture, true, item.clone());
-                }
-            } else if let [capture] = names.as_slice() {
-                self.parameter(location, capture, true, schema);
-            } else {
-                panic!(
-                    "use a struct or tuple for multiple path captures in '{}'",
-                    self.path
-                );
-            }
-        } else {
-            assert!(
-                location != "query"
-                    || !matches!(
-                        simple_type(&schema),
-                        Some("boolean" | "integer" | "number" | "string")
-                    ),
-                "scalar query parameter '{name}' on '{}' cannot be decoded; use Query<T> with a struct containing a named field",
-                self.path,
-            );
-            self.parameter(location, name, true, schema);
-        }
-    }
-
     pub fn success(&mut self, description: &str, media_type: &str, schema: Value) {
-        self.success_response =
-            Some(json!({"description": description, "content": {media_type: {"schema": schema}}}));
+        self.success_response = Some(content_response(description, media_type, schema));
     }
 
     /// Describe a Location response with an exact status or the OpenAPI 3XX range.
@@ -709,12 +365,7 @@ impl OperationDoc {
     pub fn response(&mut self, status: u16, description: &str, media_type: &str, schema: Value) {
         self.responses.insert(
             status.to_string(),
-            for_status(
-                json!({
-                    "description": description, "content": {media_type: {"schema": schema}}
-                }),
-                status,
-            ),
+            for_status(content_response(description, media_type, schema), status),
         );
     }
 
@@ -733,6 +384,10 @@ impl OperationDoc {
     }
 
     pub fn validation_error(&mut self) {
+        // Path, query and body extractors can all declare the same rejection.
+        if self.has_validation_error {
+            return;
+        }
         self.has_validation_error = true;
         self.response(422, "Validation error", "application/json", json!({
             "type": "object", "required": ["detail"],
@@ -758,9 +413,7 @@ impl OperationDoc {
         scopes: &[&str],
         schemas: &mut Schemas,
     ) {
-        if let Some(previous) = schemas.security.insert(name.to_owned(), scheme.clone()) {
-            assert_eq!(previous, scheme, "conflicting security scheme '{name}'");
-        }
+        schemas.register_security(name, scheme);
         let add = |requirements: &mut Map<String, Value>| {
             let needed = requirements
                 .entry(name)
@@ -790,6 +443,7 @@ impl ApiInput for axum::extract::State<()> {
 
 impl<T: ApiInput> ApiInput for Option<T> {
     const USES_BACKGROUND_TASKS: bool = T::USES_BACKGROUND_TASKS;
+    const USES_REQUEST_SCOPE: bool = T::USES_REQUEST_SCOPE;
     fn describe_input(name: &str, op: &mut OperationDoc, schemas: &mut Schemas) {
         let originally_optional = op.optional;
         op.optional = true;

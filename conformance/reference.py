@@ -1,4 +1,6 @@
 """FastAPI side of the wire contract. No shared handlers or response code."""
+from contextlib import asynccontextmanager
+from datetime import datetime
 import os
 from pathlib import Path as FilePath
 import socket
@@ -11,8 +13,20 @@ from pydantic import BaseModel, ConfigDict, Field
 import uvicorn
 
 app = FastAPI(title="Conformance", version="1")
+tools = app.mcp()
 router = APIRouter(prefix="/v1", tags=["printing"])
 Identifier = Annotated[int, Path(ge=0, le=2**32 - 1)]
+
+
+class Stock(BaseModel):
+    available: int
+
+
+@tools.tool
+@router.get("/stock/{item}", operation_id="stock")
+async def get_stock(item: str) -> Stock:
+    """Check the number of units available at the print shop."""
+    return Stock(available=5 if item == "paper" else 0)
 
 
 class Lookup(BaseModel):
@@ -67,6 +81,19 @@ async def remove_job(id: Identifier) -> Response:
     return Response(status_code=204)
 
 
+@router.post("/reset", status_code=205, operation_id="reset")
+async def reset():
+    return None
+
+
+@router.post("/reset-if-empty", responses={205: {"description": "Reset Content"}},
+             operation_id="reset_if_empty")
+async def reset_if_empty(response: Response) -> bool:
+    response.status_code = 205
+    response.headers["content-length"] = "11"
+    return True
+
+
 class Label(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=30)]
 
@@ -75,6 +102,35 @@ class Label(BaseModel):
 @router.get("/labels", operation_id="find_label")
 async def read_label(label: Annotated[Label, Form()]) -> Label:
     return label
+
+
+@router.head("/labels", status_code=204, operation_id="probe_labels")
+async def probe_labels():
+    pass
+
+
+@router.get("/schedule/{when}", operation_id="schedule")
+async def schedule(when: Annotated[datetime, Path(strict=True)],
+                   copies: Annotated[int | str, Query(validate_default=True)] = "1") -> tuple[datetime, int | str]:
+    return when, copies
+
+
+@asynccontextmanager
+async def tenant(x_tenant: Annotated[str, Header()]):
+    yield {"value": x_tenant}
+
+
+TenantGuard = Annotated[dict, Depends(tenant, max_concurrency=1)]
+
+
+class TenantCheck(BaseModel):
+    value: str
+    same: bool
+
+
+@router.get("/dependency", operation_id="dependency")
+async def dependency(a: TenantGuard, b: TenantGuard) -> TenantCheck:
+    return TenantCheck(value=a["value"], same=a is b)
 
 
 async def revision(x_revision: Annotated[int, Header()]) -> None:

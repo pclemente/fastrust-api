@@ -14,13 +14,20 @@ def resolve(doc, schema):
 
 def check(doc):
     assert doc["openapi"].startswith("3.1.") and doc["info"]["title"] == "Conformance"
+    assert "/mcp" not in doc["paths"]
     routes = {
+        ("/stock/{item}", "get"): ("stock", "200"),
         ("/presses/{id}", "get"): ("lookup", "200"),
         ("/jobs", "post"): ("create_job", "201"),
         ("/jobs/{id}", "patch"): ("rename_job", "200"),
         ("/jobs/{id}", "delete"): ("remove_job", "204"),
+        ("/reset", "post"): ("reset", "205"),
+        ("/reset-if-empty", "post"): ("reset_if_empty", "205"),
         ("/labels", "post"): ("read_label", "200"),
         ("/labels", "get"): ("find_label", "200"),
+        ("/labels", "head"): ("probe_labels", "204"),
+        ("/schedule/{when}", "get"): ("schedule", "200"),
+        ("/dependency", "get"): ("dependency", "200"),
         ("/preflight", "get"): ("preflight", "204"),
         ("/credential-kind", "get"): ("credential_kind", "200"),
         ("/worker/{id}", "get"): ("worker", "200"),
@@ -36,7 +43,7 @@ def check(doc):
         operation = op(path, verb)
         assert operation["operationId"] == name and "printing" in operation["tags"], operation
         response = operation["responses"][status]
-        if status == "204":
+        if status in {"204", "205"}:
             assert "content" not in response, response
 
     params = {(v["in"], v["name"]): v for v in op("/presses/{id}", "get")["parameters"]}
@@ -70,3 +77,12 @@ def check(doc):
     assert (scheme["type"], scheme["scheme"]) == ("http", "basic")
     worker = op("/worker/{id}", "get")["responses"]["200"]["content"]["application/json"]["schema"]
     assert [item["type"] for item in worker["prefixItems"]] == ["integer", "boolean"]
+    tenant, = op("/dependency", "get")["parameters"]
+    assert (tenant["in"], tenant["name"], tenant["required"]) == ("header", "x-tenant", True)
+    schedule = {p["name"]: p for p in op("/schedule/{when}", "get")["parameters"]}
+    assert schedule["when"]["in"] == "path" and schedule["when"]["required"]
+    copies = schedule["copies"]
+    assert copies["in"] == "query" and not copies.get("required", False)
+    assert copies["schema"]["default"] == "1"
+    choices = resolve(doc, copies["schema"])["anyOf"]
+    assert {item["type"] for item in choices} == {"integer", "string"}

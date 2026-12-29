@@ -27,6 +27,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --all-features --locked
       - run: cargo test -p fastrust-api --no-default-features --locked
+      - run: cargo test -p fastrust-api --no-default-features --features mcp --test mcp --locked
       - run: cargo contract > /tmp/openapi.json && diff -u docs/openapi.json /tmp/openapi.json
       - run: cargo build --locked -p fastrust-starter --features lambda --bins
       - run: python3 scripts/smoke-lambda.py

@@ -7,7 +7,7 @@ use std::{
 
 use axum::{
     extract::{FromRequestParts, Request},
-    http::{StatusCode, request::Parts},
+    http::{Method, StatusCode, request::Parts},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -73,6 +73,7 @@ impl Drop for Scope {
 /// FastRust route installs it automatically when its registered input declares
 /// [`ApiInput::USES_BACKGROUND_TASKS`].
 pub async fn background_task_scope(mut request: Request, next: Next) -> Response {
+    let head = request.method() == Method::HEAD;
     let queue = BackgroundTasks(Arc::new(Mutex::new(Some(Vec::new()))));
     request.extensions_mut().insert(queue.clone());
     let scope = Scope(queue);
@@ -83,10 +84,17 @@ pub async fn background_task_scope(mut request: Request, next: Next) -> Response
         return response;
     }
 
-    AfterResponse(response, async move {
+    let run = async move {
         for job in pending {
             job.await;
         }
-    })
-    .into_response()
+    };
+    if head {
+        // axum drops the body without polling it for HEAD. Keep the original
+        // size hint so the client still receives the GET representation length.
+        tokio::spawn(run);
+        response
+    } else {
+        AfterResponse(response, run).into_response()
+    }
 }

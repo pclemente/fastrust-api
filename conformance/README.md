@@ -1,6 +1,6 @@
 # Compare a migration on the wire
 
-Two independent implementations of a small print service: [FastRust API](src/main.rs) and [FastAPI 0.167.0](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
+The suite runs a small print service in [FastRust API](src/main.rs) and [FastAPI 0.170.1](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
 
 From the repository root, using Rust from the workspace toolchain and Python 3.12:
 
@@ -16,6 +16,11 @@ When updating a migration, change the input and expected output in one place. Ea
 
 | Upstream pattern | Tested migration |
 | --- | --- |
+| A stateless MCP tool | A separate Python MCP client discovers `get_stock` on both servers. It checks the required `item` argument, the structured result `{"available":5}` for paper and an error for missing input. `GET /v1/stock/paper` returns the same object. |
+| Header-only requests | An implicit `HEAD /v1/worker/42` keeps the GET headers and skips the body. An explicit `HEAD /v1/labels` returns 204 without parsing the GET form. The runner counts individual methods in `Allow`. |
+| Resetting a form | `POST /v1/reset` and `POST /v1/reset-if-empty` return 205 with a single `Content-Length: 0` even if the handler supplied a stale length. |
+| Strings in path and query parameters | `GET /v1/schedule/2024-01-01T10:11:12?copies=1` selects an integer. Omitting `copies` keeps the string default `"1"`. A bare date reports a validation error at `["path","when"]`. |
+| A request-scoped dependency | `GET /v1/dependency` reads `x-tenant` twice and confirms the value is shared. [Rust lifetime tests](../crates/fastrust/tests/dependency_lifetimes.rs) separately cover streaming, cancellation and concurrency. |
 | Repeated query parameters with headers and cookies | `/v1/presses/{id}` accepts two `tags` query keys, recognizes `x-trace` as a required header, and reads `theme` from a cookie. Rust's three named extractor models export the same parameter locations. |
 | Public response model | `POST /v1/jobs` accepts a wire alias and input-only `internal_note`; both responses and both response schemas contain only `title` and `copies`. An invalid nested copies count identifies the same list index and field. |
 | Named request models | `POST /v1/jobs` rejects positional arrays for a job or a sheet. Both servers return 422 at `["body"]` or `["body","sheets",0]` respectively. |

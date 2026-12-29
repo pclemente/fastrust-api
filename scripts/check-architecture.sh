@@ -20,11 +20,11 @@ if [[ "$roots" != $'fastrust-api\nfastrust-macros' ]]; then
 fi
 
 # These applications, adapters, and bindings have no role in the shipping
-# crate graphs. Multipart and WebSockets are supported only when requested.
-examples='fastrust-(conformance|guide|identity|interop|posts|transports)|sqlx(-[^ ]+)?|jsonwebtoken|async-graphql(-[^ ]+)?|opentelemetry(_sdk|-[^ ]+)?'
+# crate graphs. Optional transports stay opt-in.
+examples='fastrust-(conformance|guide|identity|interop|inventory|posts|transports)|sqlx(-[^ ]+)?|jsonwebtoken|async-graphql(-[^ ]+)?|opentelemetry(_sdk|-[^ ]+)?'
 bindings='pyo3(-[^ ]+)?|cpython|python[0-9]*-sys|go-sys'
 aws='lambda_http|lambda_runtime(_api_client)?'
-optional='multer|tungstenite|tokio-tungstenite'
+optional='multer|tungstenite|tokio-tungstenite|rmcp(-macros)?'
 base="$examples|$bindings|$optional"
 check_graph 'Framework' "$base|$aws|fastrust-(cli|starter)" -p fastrust-api
 check_graph 'HTTP starter' "$base|$aws|fastrust-cli" -p fastrust-starter

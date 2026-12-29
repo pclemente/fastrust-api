@@ -1,4 +1,6 @@
-fastapi==0.167.0
+fastapi==0.170.1
+fastmcp-slim[server]==4.2.12
+mcp==2.4.1
 starlette==1.10.0
 pydantic==2.14.4
 pydantic-core==2.50.5

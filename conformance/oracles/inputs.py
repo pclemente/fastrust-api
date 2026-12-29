@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["fastapi==0.167.0", "pydantic==2.14.4", "httpx==0.28.1", "python-multipart==0.0.26"]
+# dependencies = ["fastapi==0.170.1", "pydantic==2.14.4", "httpx==0.28.1", "python-multipart==0.0.26"]
 # ///
 """Record FastAPI input handling for the Rust fixture replay in input_oracle.rs."""
 import asyncio

@@ -4,6 +4,10 @@ Build HTTP services in Rust from typed handlers. FastRust pairs an axum router
 with an OpenAPI 3.1 document. The same models drive Serde parsing, validation
 and the documentation served at `/docs` and `/redoc`.
 
+The optional [MCP example](https://pclemente.github.io/fastrust-api/guide/mcp/)
+shares a stock lookup between `GET /stock/paper` and a typed `get_stock` tool.
+Only applications that enable the `mcp` feature pull in the Rust MCP SDK.
+
 ## Try an endpoint
 
 Start with Rust 1.95 or later. Cargo installs the `fastrust-api` package
@@ -12,7 +16,7 @@ under the name `fastrust` used in the example.
 ```sh
 cargo new print-shop
 cd print-shop
-cargo add fastrust-api@0.3 --rename fastrust
+cargo add fastrust-api@0.4 --rename fastrust
 cargo add serde@1 --features derive
 cargo add validator@0.20 --features derive
 cargo add schemars@1

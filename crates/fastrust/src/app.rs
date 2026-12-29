@@ -1,19 +1,23 @@
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+//! Application configuration, individual routes and reusable groups.
+use std::sync::Arc;
 
 use axum::{
-    Router,
     extract::FromRequestParts,
-    http::{Method, StatusCode, header},
+    http::{Method, StatusCode},
     response::{IntoResponse, Response},
-    routing::{MethodRouter, get},
+    routing::MethodRouter,
 };
-use bytes::Bytes;
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
+
+mod document;
+mod routing;
+
+#[cfg(feature = "mcp")]
+mod mcp;
+#[cfg(feature = "mcp")]
+pub use mcp::Mcp;
 
 use crate::openapi::DescribeOutput;
 use crate::{ApiInput, ApiOutput, Operation, OperationDoc, RequestError, Schemas, Webhook};
@@ -24,6 +28,7 @@ use crate::{ApiInput, ApiOutput, Operation, OperationDoc, RequestError, Schemas,
 #[derive(Clone, Copy)]
 struct Dependency {
     background_tasks: bool,
+    request_scope: bool,
     wrap: fn(MethodRouter) -> MethodRouter,
     describe: fn(&str, &mut OperationDoc, &mut Schemas),
 }
@@ -32,6 +37,7 @@ impl Dependency {
     fn of<T: FromRequestParts<()> + ApiInput + 'static>() -> Self {
         Self {
             background_tasks: T::USES_BACKGROUND_TASKS,
+            request_scope: T::USES_REQUEST_SCOPE,
             wrap: |router| router.route_layer(axum::middleware::from_extractor::<T>()),
             describe: T::describe_input,
         }
@@ -206,6 +212,8 @@ struct ValidationFormatter {
 /// Application metadata, handlers and documentation.
 #[derive(Clone)]
 pub struct FastRust {
+    #[cfg(feature = "mcp")]
+    mcp_routes: Vec<(String, MethodRouter)>,
     webhooks: Vec<Webhook>,
     dependencies: Vec<Dependency>,
     title: String,
@@ -227,6 +235,8 @@ impl FastRust {
     pub fn new(title: impl Into<String>, version: impl Into<String>) -> Self {
         Self {
             dependencies: Vec::new(),
+            #[cfg(feature = "mcp")]
+            mcp_routes: Vec::new(),
             title: title.into(),
             webhooks: Vec::new(),
             version: version.into(),
@@ -309,7 +319,7 @@ impl FastRust {
         self.validation_formatter = Some(ValidationFormatter {
             schema: Schemas::output::<T>,
             response: Arc::new(move |error| {
-                let mut response = axum::Json(format(error)).into_response();
+                let mut response = crate::Json(format(error)).into_response();
                 if response.status().is_success() {
                     *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
                 }
@@ -349,19 +359,19 @@ impl FastRust {
 
     /// Set the schema path. `None` disables the schema and both viewers over HTTP.
     pub fn openapi_url<'a>(mut self, url: impl Into<Option<&'a str>>) -> Self {
-        self.openapi_url = docs_path(url.into());
+        self.openapi_url = url.into().map(static_path);
         self
     }
 
     /// Set the Swagger UI path, or `None` to disable this viewer.
     pub fn docs_url<'a>(mut self, url: impl Into<Option<&'a str>>) -> Self {
-        self.docs_url = docs_path(url.into());
+        self.docs_url = url.into().map(static_path);
         self
     }
 
     /// Set the ReDoc path, or `None` to disable this viewer.
     pub fn redoc_url<'a>(mut self, url: impl Into<Option<&'a str>>) -> Self {
-        self.redoc_url = docs_path(url.into());
+        self.redoc_url = url.into().map(static_path);
         self
     }
 
@@ -373,104 +383,6 @@ impl FastRust {
     ) -> Self {
         self.transforms.push(Arc::new(transform));
         self
-    }
-
-    /// Generate the OpenAPI 3.1 document without binding a socket.
-    pub fn openapi(&self) -> Value {
-        let mut registry = Schemas::default();
-        let mut paths = Map::new();
-        let visible = self.routes.iter().filter(|r| r.include_in_schema);
-        let mut counts = HashMap::new();
-        let mut reserved = HashSet::new();
-        for route in visible.clone() {
-            *counts.entry(&route.operation.id).or_insert(0usize) += 1;
-            if !route.operation.inferred_id {
-                assert!(
-                    reserved.insert(route.operation.id.clone()),
-                    "duplicate explicit operationId '{}'",
-                    route.operation.id
-                );
-            }
-        }
-        reserved.extend(
-            counts
-                .iter()
-                .filter(|(_, n)| **n == 1)
-                .map(|(name, _)| (*name).clone()),
-        );
-        for route in visible {
-            let path = route.path.replace("{*", "{");
-            let method = route.method.as_str().to_ascii_lowercase();
-            let entry = paths.entry(&path).or_insert_with(|| json!({}));
-            assert!(
-                entry.get(&method).is_none(),
-                "duplicate route {} {}",
-                route.method,
-                path
-            );
-            let dependencies = self
-                .dependencies
-                .iter()
-                .chain(&route.dependencies)
-                .map(|d| d.describe);
-            let mut operation = route.operation.render(
-                &path,
-                &mut registry,
-                dependencies,
-                self.validation_formatter.as_ref().map(|f| f.schema),
-            );
-            if route.operation.inferred_id && counts[&route.operation.id] > 1 {
-                // Keep unique names unchanged. Versioned mounts or equal function
-                // names in different modules receive the method and path once.
-                let path_id = path
-                    .trim_matches('/')
-                    .chars()
-                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                    .collect::<String>();
-                let base = format!(
-                    "{}_{}_{}",
-                    route.operation.id,
-                    method,
-                    path_id.trim_matches('_')
-                );
-                let mut id = base.clone();
-                let mut n = 2;
-                while !reserved.insert(id.clone()) {
-                    id = format!("{base}_{n}");
-                    n += 1;
-                }
-                operation["operationId"] = json!(id);
-            }
-            for transform in &route.transforms {
-                transform(&mut operation, &mut registry);
-            }
-            entry[&method] = operation;
-        }
-
-        let mut webhooks = Value::Object(Map::new());
-        for event in &self.webhooks {
-            event.insert(&mut webhooks[&event.name], &mut registry);
-        }
-        let mut doc = json!({
-            "openapi": "3.1.0",
-            "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
-            "info": {"title": self.title, "version": self.version},
-            "paths": paths,
-            "components": registry.components()
-        });
-        if !self.webhooks.is_empty() {
-            doc["webhooks"] = webhooks;
-        }
-        if let Some(description) = &self.description {
-            doc["info"]["description"] = json!(description);
-        }
-        if !self.servers.is_empty() {
-            doc["servers"] = self.servers.iter().map(|url| json!({"url": url})).collect();
-        }
-        for transform in &self.transforms {
-            transform(&mut doc);
-        }
-        doc
     }
 
     /// Start a TCP service with a shared dependency and graceful teardown.
@@ -500,102 +412,19 @@ impl FastRust {
         let cleaned = cleanup(state).await;
         serving.and(cleaned)
     }
-
-    /// Consume the builder, generating the contract once and returning an axum service.
-    pub fn into_router(self) -> Router {
-        let mut router = Router::new();
-        let mut known_paths = HashSet::new();
-        if self.redirect_slashes {
-            known_paths.extend(self.routes.iter().map(|r| r.path.clone()));
-        }
-        if self.docs
-            && let Some(openapi_url) = &self.openapi_url
-        {
-            if self.redirect_slashes {
-                known_paths.insert(openapi_url.clone());
-                #[cfg(feature = "docs-ui")]
-                {
-                    known_paths.extend(self.docs_url.iter().chain(&self.redoc_url).cloned());
-                    if self.docs_url.is_some() {
-                        known_paths.extend(
-                            crate::docs_ui::SWAGGER_ASSETS
-                                .iter()
-                                .map(|s| (*s).to_owned()),
-                        );
-                    }
-                    if self.redoc_url.is_some() {
-                        known_paths.insert(crate::docs_ui::REDOC_ASSET.into());
-                    }
-                }
-            }
-            let schema =
-                Bytes::from(serde_json::to_vec(&self.openapi()).expect("serialize OpenAPI JSON"));
-            router = router.route(
-                openapi_url,
-                get(move || {
-                    let body = schema.clone();
-                    async move { ([(header::CONTENT_TYPE, "application/json")], body) }
-                }),
-            );
-            #[cfg(feature = "docs-ui")]
-            {
-                router = crate::docs_ui::attach(
-                    router,
-                    openapi_url,
-                    self.docs_url.as_deref(),
-                    self.redoc_url.as_deref(),
-                    &self.swagger_parameters,
-                );
-            }
-        }
-        for route in self.routes {
-            // The outermost layer runs first: global, parent group, child group,
-            // endpoint, then the handler's own extractors in signature order.
-            let guards = self.dependencies.iter().chain(&route.dependencies);
-            let needs_tasks = route.operation.background_tasks
-                || guards.clone().any(|guard| guard.background_tasks);
-            let mut handler = guards
-                .rev()
-                .fold(route.handler, |handler, d| (d.wrap)(handler));
-            if needs_tasks {
-                handler = handler.route_layer(axum::middleware::from_fn(
-                    crate::background::background_task_scope,
-                ));
-            }
-            router = router.route(&route.path, handler);
-        }
-        if let Some(formatter) = self.validation_formatter {
-            router = router.layer(axum::middleware::map_response(move |response: Response| {
-                let out = match (
-                    response.status(),
-                    response.extensions().get::<RequestError>(),
-                ) {
-                    (StatusCode::UNPROCESSABLE_ENTITY, Some(error)) => (formatter.response)(error),
-                    _ => response,
-                };
-                std::future::ready(out)
-            }));
-        }
-        if self.redirect_slashes && !known_paths.is_empty() {
-            router = crate::slash::with_redirects(router, known_paths);
-        }
-        router
-    }
 }
 
-// Documentation paths are static configuration and are embedded as relative
-// links in HTML. Reject ambiguous paths and characters that require escaping.
-fn docs_path(url: Option<&str>) -> Option<String> {
-    url.map(|path| {
-        assert!(
-            path.starts_with('/')
-                && !path.contains("//")
-                && !path.split('/').any(|s| s == "." || s == "..")
-                && path
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"/-_.~".contains(&c)),
-            "expected a static absolute documentation path, got '{path}'"
-        );
-        path.to_owned()
-    })
+// Documentation and MCP paths are static. A path is also safe to use as
+// a relative link in the embedded documentation without additional escaping.
+fn static_path(path: &str) -> String {
+    assert!(
+        path.starts_with('/')
+            && !path.contains("//")
+            && !path.split('/').any(|s| s == "." || s == "..")
+            && path
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"/-_.~".contains(&c)),
+        "expected a static absolute path, got '{path}'"
+    );
+    path.to_owned()
 }

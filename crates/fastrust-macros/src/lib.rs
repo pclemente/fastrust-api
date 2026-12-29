@@ -325,31 +325,14 @@ fn expand(method: &str, opts: Options, mut handler: ItemFn) -> syn::Result<Token
     } else {
         quote! { ::fastrust::axum::response::IntoResponse::into_response(#handler_name(#(#arg_names),*).await) }
     };
-    let into_response = quote! { ::fastrust::__private::finish_response(#into_response) };
-    let callable = if let Some(code) = status {
-        let empty_body = matches!(code, 204 | 205 | 304).then(|| {
-            quote! {
-                if __response.status().as_u16() == #code {
-                    *__response.body_mut() = ::fastrust::axum::body::Body::empty();
-                    __response.headers_mut().remove(::fastrust::http::header::CONTENT_LENGTH);
-                    __response.headers_mut().remove(::fastrust::http::header::CONTENT_TYPE);
-                    __response.headers_mut().remove(::fastrust::http::header::TRANSFER_ENCODING);
-                }
-            }
-        });
-        quote! {
-            |#(#arg_names: #arg_types),*| async move {
-                let mut __response = #into_response;
-                if __response.status().is_success() {
-                    *__response.status_mut() = ::fastrust::http::StatusCode::from_u16(#code)
-                        .expect("validated primary status");
-                }
-                #empty_body
-                __response
-            }
+    let declared = match status {
+        Some(code) => quote!(::std::option::Option::Some(#code)),
+        None => quote!(::std::option::Option::None),
+    };
+    let callable = quote! {
+        |#(#arg_names: #arg_types),*| async move {
+            ::fastrust::__private::finish_response(#into_response, #declared)
         }
-    } else {
-        quote! { |#(#arg_names: #arg_types),*| async move { #into_response } }
     };
     handler.sig.ident = handler_name;
     let axum_method = Ident::new(method, Span::call_site());

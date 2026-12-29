@@ -1,4 +1,5 @@
 """Run the two services and compare them with the expected wire and OpenAPI contracts."""
+import asyncio
 from contextlib import contextmanager
 from http.client import HTTPConnection
 import json
@@ -12,6 +13,7 @@ from urllib.parse import urljoin
 
 from cases import ABSENT, CASES
 import contract
+from mcp import Client
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -22,6 +24,8 @@ def call(port, method, path, headers=None, data=None):
     try:
         connection.request(method, path, body=data, headers=headers or {})
         response = connection.getresponse()
+        lengths = response.headers.get_all("Content-Length", [])
+        assert len(lengths) <= 1, f"duplicate Content-Length: {lengths}"
         return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
     finally:
         connection.close()
@@ -63,12 +67,14 @@ def probe(port, case, want):
         data = json.dumps(case.body).encode()
     status, response_headers, raw = call(port, case.method, case.path, headers, data)
     assert status == want.status, f"expected {want.status}, got {status}: {raw!r}"
+    if status == 204:
+        assert "content-length" not in response_headers, response_headers
     if want.json is not ABSENT:
         assert response_headers["content-type"].split(";")[0] == "application/json"
         got = json.loads(raw)
         # Python compares True and 1 as equal; JSON wire types must match too.
         assert json.dumps(got, sort_keys=True) == json.dumps(want.json, sort_keys=True), got
-    if want.loc is not None or want.status == 422:
+    if want.loc is not None or (want.status == 422 and case.method != "HEAD"):
         detail = json.loads(raw)["detail"]
         assert isinstance(detail, list) and detail, detail
         for issue in detail:
@@ -78,10 +84,25 @@ def probe(port, case, want):
     if want.empty:
         assert raw == b"", raw
     for name, value in want.headers.items():
-        assert response_headers[name.lower()] == value, response_headers
+        actual = response_headers[name.lower()]
+        if name.lower() == "allow":
+            assert sorted(v.strip() for v in actual.split(",")) == sorted(value.split(", ")), response_headers
+        else:
+            assert actual == value, response_headers
     if want.redirect_to:
         current = f"http://127.0.0.1:{port}" + case.path
         assert urljoin(current, response_headers["location"]) == urljoin(current, want.redirect_to)
+
+
+async def check_tools(port):
+    async with Client(f"http://127.0.0.1:{port}/mcp", read_timeout_seconds=5) as client:
+        assert (client.server_info.name, client.server_info.version) == ("Conformance", "1")
+        tool, = (await client.list_tools()).tools
+        assert tool.name == "get_stock" and tool.input_schema["required"] == ["item"]
+        result = await client.call_tool(tool.name, {"item": "paper"})
+        assert not result.is_error and result.structured_content == {"available": 5}, result
+        missing = await client.call_tool(tool.name, {})
+        assert missing.is_error, missing
 
 
 def main():
@@ -107,11 +128,12 @@ def main():
                     # A line number identifies the contract assertion even on bare asserts.
                     import traceback
                     failures.append(f"{name} OpenAPI: {''.join(traceback.format_exception(err))}")
+                asyncio.run(check_tools(port))
     if failures:
         raise SystemExit("\n".join(failures))
     differences = sum(case.python is not None for case in CASES)
     print(f"PASS: {len(CASES)} HTTP cases per server ({differences} explicit policy differences), "
-          "both OpenAPI contracts verified.")
+          "both OpenAPI contracts and MCP tool calls verified.")
 
 
 if __name__ == "__main__":
