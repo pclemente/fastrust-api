@@ -37,6 +37,7 @@ job = {"displayName": "Issue 4", "sheets": [{"copies": 2}, {"copies": 3}], "inte
 form = {"Content-Type": "application/x-www-form-urlencoded"}
 
 json_lines = {"Content-Type": "application/jsonl"}
+event_stream = {"Content-Type": "text/event-stream"}
 
 CASES = [
     Case("decimal iterator yields strings", "GET", "/v1/prices/text",
@@ -44,7 +45,11 @@ CASES = [
     Case("decimal iterable yields numbers", "GET", "/v1/prices/numbers",
          Expect(200, stream=b'12.34\n5.6\n', headers=json_lines)),
     Case("async iterator yields events", "GET", "/v1/events",
-         Expect(200, stream=b"data: 1\n\ndata: 2\n\n", headers={"Content-Type": "text/event-stream"})),
+         Expect(200, stream=b"data: 1\n\ndata: 2\n\n", headers=event_stream)),
+    Case("annotated iterator quotes IDs", "GET", "/v1/item-ids",
+         Expect(200, stream=b'"1"\n"9007199254740993"\n', headers=json_lines)),
+    Case("annotated events quote IDs", "GET", "/v1/item-events",
+         Expect(200, stream=b'data: "1"\n\ndata: "9007199254740993"\n\n', headers=event_stream)),
     Case("regular stock lookup", "GET", "/v1/stock/paper", Expect(200, {"available": 5})),
     Case("stateless MCP rejects GET", "GET", "/mcp", Expect(405)),
     Case("MCP disallowed browser origin", "POST", "/mcp", Expect(403),

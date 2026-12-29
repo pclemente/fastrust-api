@@ -127,7 +127,7 @@ def main():
                     except (AssertionError, KeyError, TypeError, ValueError) as err:
                         failures.append(f"{name}: {case.name}: {err}")
                 try:
-                    contract.check(spec)
+                    contract.check(spec, name)
                 except (AssertionError, KeyError, TypeError, ValueError) as err:
                     # A line number identifies the contract assertion even on bare asserts.
                     import traceback

@@ -110,7 +110,7 @@ Use `Uuid` for an identifier and `Url` for a URL. Invalid text produces a 422. F
 
 ## Accept a count or a label
 
-In the [comparison app](../conformance/src/main.rs), clients can request a count or use a label such as `all`. FastAPI 0.170.2 reads an individual `copies: int | str` query parameter in string mode. Supplying `?copies=1` selects the integer. Omitting it preserves the string default `"1"`.
+In the [comparison app](../conformance/src/main.rs), clients can request a count or use a label such as `all`. FastAPI 0.170.3 reads an individual `copies: int | str` query parameter in string mode. Supplying `?copies=1` selects the integer. Omitting it preserves the string default `"1"`.
 
 Use an untagged enum to make that choice explicit. Enable `model-types` and `coerce`. The app mounts this route under `/v1`.
 

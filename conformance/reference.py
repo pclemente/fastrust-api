@@ -12,7 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, FastAPI, Form, Header, Path, Query, Response
 from fastapi.responses import EventSourceResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 import uvicorn
 
 app = FastAPI(title="Conformance", version="1")
@@ -39,6 +39,16 @@ def price_numbers() -> abc.Iterable:
 async def events() -> abc.AsyncIterator:
     yield 1
     yield 2
+
+
+ItemId = Annotated[int, PlainSerializer(str, return_type=str)]
+
+
+@router.get("/item-ids", operation_id="item_ids")
+@router.get("/item-events", operation_id="item_events", response_class=EventSourceResponse)
+async def item_ids() -> Annotated[abc.AsyncIterator[ItemId], "Print job IDs"]:
+    yield 1
+    yield 9_007_199_254_740_993
 
 
 class Stock(BaseModel):

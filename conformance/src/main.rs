@@ -217,11 +217,35 @@ async fn price_numbers() -> JsonLines<f64> {
     JsonLines::new(stream::iter([12.34, 5.6]))
 }
 
-type EventFeed = BoxStream<'static, Result<Event, Infallible>>;
+type EventFeed<E = Infallible> = BoxStream<'static, Result<Event, E>>;
 
 #[get("/events", operation_id = "events")]
 async fn events() -> Sse<EventFeed> {
     let events = (1..=2).map(|n| Ok(Event::default().data(n.to_string())));
+    Sse::new(Box::pin(stream::iter(events)))
+}
+
+// Send IDs as strings so even a JavaScript client can read every digit.
+#[derive(JsonSchema)]
+#[schemars(with = "String")]
+struct ItemId(u64);
+
+impl Serialize for ItemId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&self.0)
+    }
+}
+
+const IDS: [ItemId; 2] = [ItemId(1), ItemId(9_007_199_254_740_993)];
+
+#[get("/item-ids", operation_id = "item_ids")]
+async fn item_ids() -> JsonLines<ItemId> {
+    JsonLines::new(stream::iter(IDS))
+}
+
+#[get("/item-events", operation_id = "item_events")]
+async fn item_events() -> Sse<EventFeed<fastrust::axum::Error>> {
+    let events = IDS.into_iter().map(|id| Event::default().json_data(id));
     Sse::new(Box::pin(stream::iter(events)))
 }
 
@@ -251,6 +275,15 @@ async fn main() -> io::Result<()> {
         .route(price_text())
         .route(price_numbers())
         .route(events())
+        .route(item_ids())
+        .route(item_events().document(|op, schemas| {
+            let media = &mut op["responses"]["200"]["content"]["text/event-stream"];
+            let item = &mut media["schema"]["x-item-schema"];
+            item["required"] = fastrust::serde_json::json!(["data"]);
+            let data = &mut item["properties"]["data"];
+            data["contentMediaType"] = "application/json".into();
+            data["contentSchema"] = schemas.output::<ItemId>();
+        }))
         .route(inventory::stock())
         .route(preflight())
         .route(credential_kind())

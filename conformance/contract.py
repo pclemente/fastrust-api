@@ -12,13 +12,15 @@ def resolve(doc, schema):
     return schema
 
 
-def check(doc):
+def check(doc, server):
     assert doc["openapi"].startswith("3.1.") and doc["info"]["title"] == "Conformance"
     assert "/mcp" not in doc["paths"]
     routes = {
         ("/prices/text", "get"): ("price_text", "200"),
         ("/prices/numbers", "get"): ("price_numbers", "200"),
         ("/events", "get"): ("events", "200"),
+        ("/item-ids", "get"): ("item_ids", "200"),
+        ("/item-events", "get"): ("item_events", "200"),
         ("/stock/{item}", "get"): ("stock", "200"),
         ("/presses/{id}", "get"): ("lookup", "200"),
         ("/jobs", "post"): ("create_job", "201"),
@@ -55,15 +57,25 @@ def check(doc):
         ("/prices/text", "application/jsonl", "string"),
         ("/prices/numbers", "application/jsonl", "number"),
         ("/events", "text/event-stream", "object"),
+        ("/item-ids", "application/jsonl", "string"),
+        ("/item-events", "text/event-stream", "object"),
     ]:
         media = op(path, "get")["responses"]["200"]["content"][content_type]
-        if "itemSchema" in media:
-            item = media["itemSchema"]
+        if server == "python":
+            item = resolve(doc, media["itemSchema"])
         else:
-            item = media["schema"]["x-item-schema"]
+            item = resolve(doc, media["schema"]["x-item-schema"])
+        # Bare Python annotations can omit the item type. Typed streams
+        # must describe the serialized value in both documents.
+        if server == "rust" or path not in {"/prices/text", "/prices/numbers"}:
             assert item["type"] == scalar, item
-        if path == "/events":
+        if content_type == "text/event-stream":
             assert item["properties"]["data"]["type"] == "string", item
+        if path == "/item-events":
+            assert item["required"] == ["data"], item
+            data = item["properties"]["data"]
+            assert data["contentMediaType"] == "application/json", data
+            assert resolve(doc, data["contentSchema"])["type"] == "string", data
 
     params = {(v["in"], v["name"]): v for v in op("/presses/{id}", "get")["parameters"]}
     assert params.keys() == {("path", "id"), ("header", "x-trace"), ("cookie", "theme"), ("query", "limit"), ("query", "tags")}

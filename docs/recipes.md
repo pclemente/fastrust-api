@@ -93,3 +93,30 @@ delimiters. In FastAPI, look for `itemSchema` on the media type. FastRust
 uses `schema.x-item-schema` in OpenAPI 3.1. For server-sent events it describes
 `data`, `event`, `id` and `retry`. A raw axum event can carry plain text, so
 clients should only parse `data` as JSON when the application promises JSON.
+
+### Keep large IDs intact
+
+`GET /v1/item-ids` takes no body. It returns 200 with `application/jsonl`.
+The quotes on the second line matter. A JavaScript client that parsed the
+same digits as a number would round the ID down to `9007199254740992`.
+
+```jsonl
+"1"
+"9007199254740993"
+```
+
+[FastAPI 0.170.3](https://github.com/fastapi/fastapi/pull/17065) recognises
+an `Annotated` return type around a streaming iterator. In the
+[Python handler](../conformance/reference.py), the iterator yields integers
+and a Pydantic `PlainSerializer` writes each one as a string.
+
+In [Rust](../conformance/src/main.rs), `ItemId` wraps a `u64`.
+Its Serde implementation writes a string and `#[schemars(with = "String")]`
+describes that same value to OpenAPI. `JsonLines<ItemId>` uses both.
+
+For the same IDs over SSE, `GET /v1/item-events` returns 200 with
+`text/event-stream`. The handler calls `Event::json_data(id)` so the client
+receives `data: "9007199254740993"` followed by a blank line. An axum
+`Event` can carry arbitrary text. The route uses `.document(...)` to declare
+that this particular stream always sends JSON and that decoding `data` gives
+the client a string.

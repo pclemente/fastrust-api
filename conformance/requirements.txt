@@ -1,4 +1,4 @@
-fastapi==0.170.2
+fastapi==0.170.3
 fastmcp-slim[server]==4.2.12
 mcp==2.4.1
 starlette==1.10.0
