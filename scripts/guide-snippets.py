@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 pattern=re.compile(r"(?P<tag><!-- source: (?P<name>[\w./-]+)(?:#(?P<part>[\w-]+))? -->\n```rust\n)(?P<code>.*?)^\x60\x60\x60", re.M|re.S)
 n=0
 stale=[]
-for doc in sorted((root/"docs/tutorial").glob("*.md")):
+for doc in sorted((root/"docs").rglob("*.md")):
     def sync(m):
         global n
         n+=1

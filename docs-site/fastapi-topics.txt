@@ -81,6 +81,7 @@ docs/en/docs/tutorial/handling-errors.md
 docs/en/docs/tutorial/header-param-models.md
 docs/en/docs/tutorial/header-params.md
 docs/en/docs/tutorial/index.md
+docs/en/docs/tutorial/mcp.md
 docs/en/docs/tutorial/metadata.md
 docs/en/docs/tutorial/middleware.md
 docs/en/docs/tutorial/path-operation-configuration.md

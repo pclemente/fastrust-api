@@ -15,6 +15,7 @@ the [feature index](feature-index.md) against the parts your clients rely on.
 | --- | --- |
 | Accept path, query and body parameters together | [Model a request](tutorial/request-models.md) |
 | Work out why a client got a 422 | [Return useful errors](tutorial/responses.md) |
+| Give an MCP client a stock lookup | [Expose one function as a tool](mcp.md) |
 | Save and read data | [Persist a resource with SQLx](tutorial/database.md) |
 | Authenticate a caller or require a scope | [Security](security.md) |
 | Handle a file upload, stream events or open a WebSocket | [Transport playground](https://github.com/pclemente/fastrust-api/tree/main/examples/transports) |

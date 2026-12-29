@@ -24,6 +24,25 @@ passes the same router to `lambda_http`. Only the bootstrap needs the Lambda
 adapter. A database pool, authentication verifier, or middleware layer belongs
 to the application that uses it.
 
+## Where changes belong
+
+The [builder](../crates/fastrust/src/app.rs) collects route definitions.
+[Routing](../crates/fastrust/src/app/routing.rs) installs the handler and the
+guards it needs. [Document generation](../crates/fastrust/src/app/document.rs)
+uses the same route definitions to build the contract. A single
+[response policy](../crates/fastrust/src/response.rs) defines which status
+codes allow content in both places.
+
+[Request-scoped resources](../crates/fastrust/src/dependency.rs) are kept
+alive through the response body. A route that needs neither a resource nor
+background work pays for neither middleware layer.
+
+The optional [MCP adapter](../crates/fastrust/src/app/mcp.rs) mounts a
+separate service on the same router. The Rust MCP SDK handles the protocol.
+The [inventory example](../examples/inventory/src/lib.rs) shares one stock
+lookup between a route and a tool. Exposing either one is a separate decision.
+The starter, its Lambda entry point and the CLI build without the SDK.
+
 ## What the other languages do
 
 GitHub counts source files across the repository, including tests and tools.

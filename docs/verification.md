@@ -7,6 +7,8 @@ model, ASGI extension, or application behaves identically.
 | Check | What is actually exercised |
 | --- | --- |
 | [Side-by-side conformance](../conformance/README.md) | Starts two real HTTP servers and sends the same requests to FastRust API and the pinned Python FastAPI app. Checks each contract independently as well as explicitly expected differences. |
+| [MCP tools](../crates/fastrust/tests/mcp.rs) | Exercise tool discovery, input errors, an outer authorization layer, host and origin handling and separate mounts. The [comparison suite](../conformance/run.py) also calls both implementations with a Python MCP client. |
+| [Resource lifetimes](../crates/fastrust/tests/dependency_lifetimes.rs) | Hold a per-request resource through the response, exercise cancellation and test that a waiting request gets the next permit. |
 | [Validation oracle](../crates/fastrust/tests/input_oracle.rs) | Replays requests captured from [FastAPI and Pydantic](../conformance/oracles/inputs.py), including malformed JSON, nested fields, uploads and token-request forms. Rejected input is deliberately excluded from public error messages. |
 | [Scalar coercion](../crates/fastrust/tests/coercion.rs) | Checks 120 recorded JSON body and query cases for opt-in boolean and integer adapters. Two large floating-point values are deliberately rejected to avoid rounding an integer ID. |
 | [Core HTTP and schema tests](../crates/fastrust/tests) | Request validation, output filtering, dependencies and overrides, authentication, slash redirects, cancellation, background tasks and schema generation. |
@@ -25,6 +27,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 cargo test -p fastrust-api --no-default-features --locked
+cargo test -p fastrust-api --no-default-features --features mcp --test mcp --locked
 cargo contract > /tmp/print-shop.json
 diff -u docs/openapi.json /tmp/print-shop.json
 ```

@@ -84,7 +84,9 @@ if it is part of an SDK contract.
 
 A custom input can use axum's request parts or the incoming body. Place the
 body-consuming argument last. An argument marked `#[undocumented]` skips
-automatic input description: provide the missing contract with
-`Route::document` if clients need it. `impl IntoResponse` can return HTML,
-a redirect, bytes or an HTTP response; when its type is opaque, document the
-response explicitly. See the [transport example](../examples/transports/src/main.rs).
+the `ApiInput` hooks. Add missing contract details with `Route::document`.
+Leave `RequestScoped<T>` and `BackgroundTasks` unmarked so FastRust can
+[install the middleware they need](scoped-dependencies.md#middleware-for-custom-extractors).
+
+`impl IntoResponse` can return HTML, a redirect, bytes or an HTTP response.
+When its type is opaque, document the response explicitly. See the [transport example](../examples/transports/src/main.rs).

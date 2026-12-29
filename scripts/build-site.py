@@ -58,7 +58,7 @@ def build(out, rustdoc):
     if not (rustdoc / "fastrust/index.html").is_file():
         raise ValueError("The Rust API reference was not generated")
     shutil.copytree(rustdoc, out / "rust", dirs_exist_ok=True)
-    for page in ("index.html", "reference.html"):
+    for page in ("index.html", "reference.html", "home.css"):
         shutil.copyfile(ROOT / "site" / page, out / page)
     shutil.copyfile(DOCS / "openapi.json", out / "openapi.json")
     shutil.copyfile(DOCS / "media/social-card.png", out / "social-card.png")

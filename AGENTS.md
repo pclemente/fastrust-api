@@ -13,6 +13,10 @@ example with an HTTP test and point to the matching OpenAPI operation.
   lock across an await. Use a bounded channel or queue for expensive work.
 - Use English route segments and query names. Document extra status codes at
   the handler. Cover a successful request and at least one rejection together.
+- For an MCP tool, start with its name, arguments and structured result.
+  Keep HTTP and tool adapters small and share the underlying function.
+  Test discovery, a successful call and an invalid argument. HTTP guards
+  only protect their routes. See [the inventory example](docs/mcp.md).
 - Use Result for runtime failures. A bad application configuration can fail at
   startup with a useful error; an ordinary bad request must never panic.
 - Keep optional transports and development tools out of the default server
@@ -40,4 +44,5 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 cargo test -p fastrust-api --no-default-features --locked
+cargo test -p fastrust-api --no-default-features --features mcp --test mcp --locked
 ```

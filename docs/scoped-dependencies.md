@@ -32,12 +32,12 @@ or `jobs().dependency::<ValidatedHeader<Tenant>>()`. To require it on every
 user route, call `FastRust::dependency::<ValidatedHeader<Tenant>>()`. The
 generated schema, Swagger UI and ReDoc endpoints remain available for browsing.
 
-Guards run in this order: application, outer router, inner router, endpoint,
+Guards run from the application through each nested router to the endpoint,
 then the handler's arguments. Within one scope they run in declaration order.
-The first rejection stops the chain. Each guard must implement
-`axum::extract::FromRequestParts<()>` and `ApiInput`: it can read path, query,
-headers and request extensions without consuming the body. Use a body extractor
-in the handler when the check needs the payload.
+The first rejection stops the chain. Each guard implements
+`axum::extract::FromRequestParts<()>` and `ApiInput`. It can read the path,
+query, headers and request extensions. When the check needs the payload,
+use a body extractor in the handler.
 
 If a guard and the handler read the same `?page=` key, both must accept its
 value. A guard that reads plain text and a handler that reads a `u32` produce
@@ -47,25 +47,174 @@ apply. When the same wire value has two different shapes (for example,
 and records the other schema in `x-fastrust-also-parsed-as`. For predictable
 generated clients, use the same field type in both readers.
 
-**Authentication.** Register a verified extractor such as
+`Bearer` parses a credential. To verify it, register an extractor such as
 `Authenticated<MyVerifier>` and supply the verifier through an axum `Extension`
-as shown in the [security guide](security.md). A group-level requirement is
-still required when an outer group declares the same credential optional.
-`Bearer` alone parses a credential; it does not verify a token.
+as shown in the [security guide](security.md). If an inner group requires a
+credential, an outer group making it optional does not relax that check.
 
-**Sharing a value.** Register `fastrust::extra::Depends<MyExtractor>` (for a
-cloneable extractor) at each place that needs the same lookup. The group and
-handler then use the same per-request cached value. A test replacement supplied
-by `Extension(DependencyOverride(replacement))` applies to the group and handler
-lookups on that router. Plain extractors are evaluated at each declaration.
-
-**Versioned groups.** A group can also set `.deprecated(true)`,
+A versioned group can also set `.deprecated(true)`,
 `.include_in_schema(false)`, or a common response such as
-`.response::<Json<Problem>>(409)`. Nearest declarations win: an endpoint's
-explicit 409 description overrides the group's 409. Hiding a group removes it
-from the schema, not from routing. Mounting the same group under two prefixes
-disambiguates inferred operation IDs with method and path; explicit IDs must
-remain unique.
+`.response::<Json<Problem>>(409)`. An endpoint's explicit 409 description
+overrides the group's 409. Hidden groups still handle requests. Mounting the
+same group under two prefixes disambiguates inferred operation IDs with method
+and path. Explicit IDs must remain unique.
+
+## Share a lookup or a resource
+
+Import `Depends`, `RequestScoped` and `DependencyOverride` from
+`fastrust::extra`. Use the same wrapper and extractor type in each guard
+and handler that needs to share a value.
+
+| What the request needs | How to declare it | What happens on a second lookup |
+| --- | --- | --- |
+| A fresh check every time | `T` | Runs the extractor again. |
+| A cloneable result such as an identity | `Depends<T>` | Clones the first successful result. Use an `Arc` for large values. |
+| A lease or guard that must outlive the handler | `RequestScoped<T>` | Borrows the same resource through a new handle. `T` can be non-cloneable. |
+
+The cache lasts for one request. To replace a lookup in a test, add
+`.layer(Extension(DependencyOverride(replacement)))` to the axum router.
+Every `Depends<T>` lookup for that type then uses the replacement, including
+nested lookups. Plain extractors and `RequestScoped<T>` keep their own behavior.
+
+## Keep a resource until the response body finishes
+
+A download handler can return before the server has read the first chunk.
+Use `RequestScoped<T>` to hold a lease or concurrency slot until the server
+finishes with the body.
+
+The [comparison app](../conformance/src/main.rs) makes reuse visible by asking
+for the same tenant twice. `GET /v1/dependency` with `x-tenant: blue` returns
+200 and `{"value":"blue","same":true}`. Without the header, it returns 422
+at `["header","x-tenant"]`. OpenAPI lists the required header once.
+
+```rust
+use fastrust::{axum, extra::RequestScoped, prelude::*};
+
+#[derive(Deserialize, JsonSchema)]
+struct Tenant {
+    #[serde(rename = "x-tenant")]
+    tenant: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct TenantCheck {
+    value: String,
+    same: bool,
+}
+
+type TenantGuard = RequestScoped<Header<Tenant>>;
+
+#[get("/dependency", operation_id = "dependency")]
+async fn dependency(a: TenantGuard, b: TenantGuard) -> Json<TenantCheck> {
+    Json(TenantCheck {
+        value: a.0.tenant.clone(),
+        same: std::ptr::eq(&*a, &*b),
+    })
+}
+
+fn app() -> axum::Router {
+    FastRust::new("Printing", "1")
+        .include_router("/v1", ApiRouter::new().route(dependency()))
+        .into_router()
+        .layer(TenantGuard::max_concurrency(1))
+}
+```
+
+The pointer comparison proves both arguments use the same value and one slot.
+In an application, a router guard and a handler can share a lease this way.
+Acquire it in `FromRequestParts` and release it in `Drop`. The scope releases
+resources in reverse acquisition order when the body finishes, fails or is
+abandoned. Cancelling a handler also releases its resources. A handle moved
+into another task keeps its lease and slot until the task drops it.
+
+When porting FastAPI dependencies that use `yield`, `@contextmanager` or
+`@asynccontextmanager`, check what cleanup does. Acquisition can await I/O,
+but Rust's `Drop` runs synchronously. Await a fallible database commit in the
+handler before reporting success. For a pool shared across requests, use
+`serve_with_lifespan` and `Extension`.
+
+### Limit concurrent lookups
+
+For a slow identity lookup, use `Depends<Identity>` in the handler and apply
+`.layer(Depends::<Identity>::max_concurrency(4))`. A fifth call waits
+asynchronously until any lookup finishes. Its slot becomes available even
+while the handler runs. Cache hits and test overrides skip the queue.
+With `RequestScoped<T>`, the slot stays with the resource through cleanup.
+
+Each call to `max_concurrency` creates an independent limit. Clone a layer to
+share slots across routers. The limit applies to that extractor type in the
+current process. Choose a positive count and acquire multiple resources in the
+same order on every route. To reject a busy request immediately with 429,
+use [a guard with `try_acquire_owned`](../crates/fastrust/tests/request_resources.rs).
+
+The [HTTP tests](../crates/fastrust/tests/dependency_lifetimes.rs) exercise
+queued requests, cancellation, stream errors, cleanup order and the OpenAPI
+parameters for a shared dependency.
+
+## Queue several short tasks after a response
+
+A handler and its dependencies can request the same `BackgroundTasks` extractor.
+Adding a future queues it without polling it.
+
+```rust
+use fastrust::prelude::*;
+
+#[post("/jobs/{id}/receipt", status = 202)]
+async fn receipt(Path(id): Path<u64>, tasks: BackgroundTasks) {
+    tasks.add(async move { println!("receipt for job {id}"); });
+}
+```
+
+FastRust runs queued futures in insertion order after the server consumes a
+2xx or 3xx response body. Empty bodies are already complete. For a successful
+or redirecting [HEAD request](endpoints.md#head-requests), the queue starts
+when the handler returns because the server skips the body. None of these
+events confirms network delivery.
+
+A 4xx/5xx response, handler cancellation, failed body or abandoned stream
+discards the queue. The handle closes when the handler returns. A late call
+to `add` returns `false`. Handle errors inside each future. A panic ends
+that queue's worker.
+
+The [queue tests](../crates/fastrust/tests/background_tasks.rs) cover ordering,
+dependency-only queues, failures and cancellation. Use `extra::AfterResponse`
+for a single task tied to consuming a particular body. If HEAD suppresses
+that body before it is consumed, the task is skipped.
+
+Use a durable queue for work that must finish. In particular, Lambda may freeze
+a process immediately after an invocation returns. Await an enqueue to the
+durable service before acknowledging a critical job.
+
+## Middleware for custom extractors
+
+Leave `BackgroundTasks` and `RequestScoped<T>` arguments unmarked.
+`#[undocumented]` skips the argument's entire `ApiInput` registration,
+including the flags FastRust uses to install middleware. The extractor can
+then fail with a 500 if nothing else on the route requests that middleware.
+
+For a private resource with no client input, give its extractor an empty
+`describe_input` implementation. The [lease example](../crates/fastrust/tests/dependency_lifetimes.rs)
+uses this pattern. Declaring `RequestScoped<Lease>` on the route supplies
+the scope flag automatically.
+
+```rust
+impl ApiInput for Lease {
+    fn describe_input(_: &str, _: &mut OperationDoc, _: &mut Schemas) {}
+}
+```
+
+If a custom extractor calls another extractor internally, declare the
+middleware it needs on its own `ApiInput` implementation.
+
+| Internal lookup | Associated constant | Middleware for a hand-built axum router |
+| --- | --- | --- |
+| `RequestScoped<T>` | `const USES_REQUEST_SCOPE: bool = true;` | `fastrust::extra::request_scope` |
+| `BackgroundTasks` | `const USES_BACKGROUND_TASKS: bool = true;` | `fastrust::extra::background_task_scope` |
+
+On a hand-built axum router, wrap the affected routes with
+`.route_layer(axum::middleware::from_fn(fastrust::extra::request_scope))`
+for resources. Use the same pattern with `background_task_scope` for queued
+tasks. FastRust installs these layers on routes that declare them.
 
 ## Format validation errors for an existing client
 
@@ -107,46 +256,13 @@ let ready = Webhook::post::<JobReady>("job.ready")
 let api = FastRust::new("Jobs", "1").webhook(ready);
 ```
 
-This adds `webhooks.job.ready` to OpenAPI 3.1 with a JSON request schema; the
-name is an event, not an inbound route. To tie the notification to a particular
-operation instead, use
+This adds `webhooks.job.ready` to OpenAPI 3.1 with a JSON request schema.
+The name identifies an outbound event. To tie the notification to a particular
+operation, use
 `create_job().callback("{$request.body#/callback_url}", ready)`. Both forms
 use the model your service serializes. A `.json_response::<Receipt>(202,
 "Queued")` describes the reply your service deserializes. Sending the event,
 choosing a trusted destination and retrying delivery belong to the application.
-
-## Keep a resource until the response body finishes
-
-In Python a dependency can `yield` a resource and run cleanup afterward. In
-Rust, return an owning guard from a `FromRequestParts` extractor. A local guard
-is dropped when its owning future completes or is cancelled. If the resource is
-needed **while streaming**, move it into the stream. Returning a streaming
-response ends the handler before the client has consumed its body.
-
-For example, a `DownloadSlot` extractor can obtain a
-`tokio::sync::OwnedSemaphorePermit` from a shared semaphore and reject with 429
-when the pool is full. The stream owns the permit until the last chunk or a
-cancelled download:
-
-```rust
-let chunks = futures_util::stream::unfold((Some("data"), permit), |(chunk, permit)| async move {
-    Some((Ok::<_, std::convert::Infallible>(axum::body::Bytes::from_static(chunk?.as_bytes())),
-          (None, permit)))
-});
-axum::response::Response::new(axum::body::Body::from_stream(chunks))
-```
-
-The [working extractor, handler and cancellation test](../crates/fastrust/tests/request_resources.rs)
-use a pool with one slot to prove a concurrent request is rejected and that
-both completion and an abandoned response release the slot. Do not register
-an uncached owning resource as a value-discarding decorator dependency and
-expect it to live until the body finishes.
-
-`Drop` cannot await. If success depends on a database commit, await the commit
-before returning a successful response and propagate any error. For cleanup
-that must finish even after a process crash or Lambda freeze, use the database's
-transaction semantics or a durable worker. A detached Tokio task cannot
-provide that guarantee.
 
 ## Return an exact redirect status
 
@@ -163,37 +279,4 @@ that response. Use 302, 303, 307 or 308 as needed. A raw
 can choose a code at runtime. When a raw handler always returns, for example,
 `Redirect::temporary(...)`, use `status = 307` to document it. Explicit
 non-success responses keep their status. Use `status = 304` for a primary
-not-modified response; FastRust omits the body on the wire and in the schema.
-
-## Queue several short tasks after a response
-
-A handler and its dependencies can request the same `BackgroundTasks` extractor.
-Adding a future queues it without polling it:
-
-```rust
-use fastrust::prelude::*;
-
-#[post("/jobs/{id}/receipt", status = 202)]
-async fn receipt(Path(id): Path<u64>, tasks: BackgroundTasks) {
-    tasks.add(async move { println!("receipt for job {id}"); });
-}
-```
-
-FastRust runs queued futures in insertion order after the server consumes a
-2xx or 3xx response body (an empty body is already complete). This does not
-acknowledge network delivery. A rejected request, 4xx/5xx result, handler
-cancellation, failed body, or body dropped before completion discards the queue.
-The handle closes when the handler returns; a late call to `add` returns
-`false`. Handle errors inside each future. A panic ends that queue's worker.
-
-For a custom `FromRequestParts` dependency that looks up the queue internally,
-set `const USES_BACKGROUND_TASKS: bool = true;` in its `ApiInput` implementation
-or declare `.dependency::<BackgroundTasks>()` on the affected route/group.
-Routes without such inputs have no task middleware and no queue. The
-[queue tests](../crates/fastrust/tests/background_tasks.rs) cover ordering,
-dependency-only queues, failures and cancellation. `AfterResponse` remains
-available for attaching one explicitly owned task to a particular response.
-
-Use a durable queue for work that must finish. In particular, Lambda may freeze
-a process immediately after an invocation returns. Await an enqueue to the
-durable service before acknowledging a critical job.
+not-modified response. FastRust omits the body on the wire and in the schema.

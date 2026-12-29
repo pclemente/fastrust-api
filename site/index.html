@@ -1,44 +1,129 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Build typed APIs in Rust with validation, OpenAPI and hot reload. Ship one release for servers, containers, and serverless functions.">
-<link rel="canonical" href="https://pclemente.github.io/fastrust-api/">
-<meta property="og:type" content="website"><meta property="og:title" content="FastRust API — The FastAPI experience, in Rust.">
-<meta property="og:description" content="Build typed APIs in Rust with validation, OpenAPI and hot reload. Ship one release for servers, containers, and serverless functions.">
-<meta property="og:url" content="https://pclemente.github.io/fastrust-api/">
-<meta property="og:image" content="https://pclemente.github.io/fastrust-api/social-card.png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
-<title>FastRust API · The FastAPI experience, in Rust.</title>
-<style>
-:root{font-family:ui-sans-serif,system-ui,sans-serif;color:#1a292b;background:#faf8f3;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0}main{max-width:64rem;margin:auto;padding:clamp(1.3rem,4vw,4rem)}
-nav,footer,.actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}nav{border-bottom:1px solid #ccc8bc;padding-bottom:1rem}
-a{color:#17634d;text-underline-offset:.25em}nav strong{letter-spacing:-.035em;font-size:1.25rem}
-.hero{margin:clamp(3rem,8vw,6rem) 0 2rem}.eyebrow{font:600 .8rem ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em;color:#53615f}
-h1{font-size:clamp(3rem,8vw,6.6rem);line-height:.98;letter-spacing:-.07em;margin:1rem 0;max-width:13ch}h1 em{font-style:normal;color:#966040}p{line-height:1.65;max-width:66ch}.intro{font-size:1.25rem;max-width:52ch;margin:1.5rem 0}
-.actions{justify-content:flex-start}.primary{display:inline-block;padding:.8rem 1rem;border-radius:.35rem;text-decoration:none;background:#1b3a32;color:white;font-weight:650}
-section{border-top:1px solid #ccc8bc;margin-top:3rem;padding-top:1.5rem}h2{letter-spacing:-.04em;font-size:1.8rem}
-pre{overflow:auto;background:#1a282b;color:#e9f0e9;padding:1.2rem;border-radius:.45rem;font-size:.94rem;line-height:1.7}code{font-family:ui-monospace,Menlo,monospace}
-footer{border-top:1px solid #ccc8bc;margin-top:4rem;padding-top:1rem;font-size:.85rem}
-</style></head><body><main>
-<nav><strong>FastRust API</strong><a href="https://github.com/pclemente/fastrust-api">Source on GitHub ↗</a></nav>
-<div class="hero"><span class="eyebrow">Rust · HTTP · OpenAPI 3.1</span><h1>The FastAPI experience, <em>in Rust.</em></h1>
-<p class="intro">Write a typed handler and get validation and an API reference from the same Rust model. Ship one release for servers, containers, and serverless functions.</p>
-<div class="actions"><a class="primary" href="guide/tutorial/first-steps/">Build your first endpoint →</a><a href="guide/">Developer guide</a><a href="reference.html">Sample API</a><a href="https://crates.io/crates/fastrust-api">crates.io ↗</a></div></div>
-<section><h2>Add FastRust API to a project</h2>
-<pre><code>cargo add fastrust-api@0.3.0 --rename fastrust</code></pre>
-<p>Cargo installs <code>fastrust-api</code> from crates.io. The alias lets you write <code>use fastrust::prelude::*;</code> in Rust. The <a href="guide/tutorial/first-steps/">first endpoint tutorial</a> includes the other dependencies and a complete handler.</p></section>
-<section><h2>Try a real request</h2><p>How much do three copies cost? <a href="https://github.com/pclemente/fastrust-api/releases/download/v0.3.0/fastrust-api-quote-demo.mp4">Watch the 14-second demo (MP4)</a> or run the print shop locally with Rust 1.95 or later.</p>
-<pre><code>git clone --branch v0.3.0 https://github.com/pclemente/fastrust-api
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FastRust API · A FastAPI-inspired web framework for Rust</title>
+  <meta name="description" content="Build APIs in Rust with axum, typed validation, OpenAPI 3.1, hot reload and optional MCP tools. Try the print shop or port a FastAPI endpoint.">
+  <link rel="canonical" href="https://pclemente.github.io/fastrust-api/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FastRust API · The FastAPI experience, in Rust.">
+  <meta property="og:description" content="Try the print shop. Validate a quote, inspect its OpenAPI schema and expose a stock lookup to an MCP client.">
+  <meta property="og:url" content="https://pclemente.github.io/fastrust-api/">
+  <meta property="og:image" content="https://pclemente.github.io/fastrust-api/social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="FastRust API. The FastAPI experience, in Rust. Typed handlers, OpenAPI and hot reload.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+<header>
+  <strong class="brand"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="m3 3 10 9-10 9m12 0h14"/></svg>FastRust API</strong>
+  <nav aria-label="Main">
+    <a href="guide/">Guide</a>
+    <a href="rust/fastrust/">Rust docs</a>
+    <a href="https://github.com/pclemente/fastrust-api">GitHub ↗</a>
+  </nav>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <a class="kicker" href="guide/mcp/">New in 0.4 · Serve an MCP tool →</a>
+      <h1>The FastAPI experience, <em>in Rust.</em></h1>
+      <p>Write a handler, put the rules on the request type and open <code>/docs</code> to try it. FastRust builds on axum and generates OpenAPI 3.1 from your Rust types.</p>
+      <div class="actions">
+        <a class="primary" href="guide/tutorial/first-steps/">Build your first endpoint →</a>
+        <a href="guide/port-one-endpoint/">Port a FastAPI route</a>
+      </div>
+    </div>
+    <aside class="demo" aria-label="Print shop example">
+      <div class="demo-title"><span>Print shop</span><a href="https://github.com/pclemente/fastrust-api/tree/main/examples/inventory/src">Source ↗</a></div>
+      <h2>How much paper is left?</h2>
+      <fieldset>
+        <legend>Choose a client</legend>
+        <input type="radio" name="client" id="http" checked><label for="http">HTTP</label>
+        <input type="radio" name="client" id="tool"><label for="tool">MCP tool</label>
+        <div class="http">
+          <pre><code><b>GET</b> /stock/paper</code></pre>
+          <p>200 OK</p>
+          <pre><code>{"available": <b>5</b>}</code></pre>
+        </div>
+        <div class="tool">
+          <pre><code><b>get_stock</b>({"item": "paper"})</code></pre>
+          <p>structuredContent</p>
+          <pre><code>{"available": <b>5</b>}</code></pre>
+        </div>
+      </fieldset>
+      <p>One lookup function serves both clients. <a href="guide/mcp/">Run this example →</a></p>
+    </aside>
+  </div>
+  <section class="install">
+    <h2>Add to a Cargo project</h2>
+    <pre><code id="install">cargo add fastrust-api@0.3.0 --rename fastrust</code></pre>
+    <button type="button" hidden aria-live="polite">Copy</button>
+    <a href="https://crates.io/crates/fastrust-api">crates.io ↗</a>
+  </section>
+  <section class="row">
+    <div>
+      <span class="kicker">Try the starter</span>
+      <h2>Three copies, please.</h2>
+      <p>Start the print shop with Rust 1.95 or later. Open <code>localhost:8000/docs</code> or use curl in a second terminal.</p>
+      <p>Change the price in the <a href="https://github.com/pclemente/fastrust-api/blob/main/examples/starter/src/lib.rs">handler</a> and save. The development server reloads once your code compiles.</p>
+      <a href="reference.html">Browse the sample API →</a>
+    </div>
+    <div>
+      <pre><code>git clone --branch v0.4.0 \
+  https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev</code></pre>
-<p>Once the server starts, open <code>http://localhost:8000/docs</code> or ask for a quote in a second terminal. The price is in euro cents.</p>
-<pre><code>curl localhost:8000/quotes -H 'Content-Type: application/json' \
-  -d '{"copies":3}'</code></pre>
-<p>Three copies cost €13.50. The server returns <code>{"total_cents":1350,"currency":"EUR"}</code>.</p>
-<p>Now send <code>{"copies":0}</code>. The server returns 422 and names <code>body.copies</code> as the field that failed validation. <a href="openapi.json">See the same field in OpenAPI</a>.</p></section>
-<section><h2>Bring one endpoint</h2><p>Choose a FastAPI route you already maintain. Run a request that should succeed and one that should fail on both versions. Did the same client work without changes?</p>
-<p><a href="guide/port-one-endpoint/">Try the v0.3.0 porting exercise</a> · <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Share how your port went</a></p></section>
-<section><h2>Find the right reference</h2><p><a href="rust/fastrust/">Rust types and methods</a> · <a href="guide/feature-index/">FastAPI feature index</a> · <a href="guide/deployment/">Deployment guide</a> · <a href="guide/performance/">Read the benchmark</a> · <a href="guide/troubleshooting/">Troubleshooting</a></p></section>
-<footer><span>Built by Pablo Clemente Pérez · MIT</span><span>Inspired by <a href="https://fastapi.tiangolo.com/">FastAPI</a>, created by <a href="https://github.com/tiangolo">Sebastián Ramírez</a>.</span></footer>
-</main></body></html>
+      <pre><code>curl localhost:8000/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{"copies":3}'
+
+<b>{"total_cents":1350,"currency":"EUR"}</b></code></pre>
+      <p>Try zero copies. You’ll get a <code>422</code> at <code>body.copies</code>. <a href="openapi.json">Check the field in OpenAPI</a>.</p>
+    </div>
+  </section>
+  <section class="row">
+    <div>
+      <span class="kicker">Moving an API to Rust</span>
+      <h2>Will my client still work?</h2>
+      <p>The <a href="https://github.com/pclemente/fastrust-api/tree/main/conformance">comparison suite</a> sends the same requests to both servers. See what happens to a numeric string, a missing field or a request with the wrong content type.</p>
+      <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Tell me how your port went →</a>
+    </div>
+    <ul class="topics">
+      <li><a href="guide/feature-index/">Find a FastAPI feature</a></li>
+      <li><a href="guide/tutorial/database/">Connect a database with SQLx</a></li>
+      <li><a href="guide/deployment/">Deploy on a server, Kubernetes or Lambda</a></li>
+      <li><a href="guide/performance/">Reproduce the benchmarks</a></li>
+      <li><a href="guide/troubleshooting/">Troubleshoot a request</a></li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <span>Pablo Clemente Pérez · <a href="https://github.com/pclemente/fastrust-api/blob/main/LICENSE">MIT</a></span>
+  <span>Inspired by <a href="https://fastapi.tiangolo.com/">FastAPI</a>, created by <a href="https://github.com/tiangolo">Sebastián Ramírez</a>.</span>
+</footer>
+<script>
+  const copy = document.querySelector('.install button');
+  if (navigator.clipboard) {
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('install').textContent);
+        copy.textContent = 'Copied';
+      } catch {
+        copy.textContent = 'Select text';
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('install'));
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      setTimeout(() => { copy.textContent = 'Copy' }, 2400);
+    });
+  }
+</script>
+</body>
+</html>

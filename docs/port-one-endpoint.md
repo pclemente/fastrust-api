@@ -1,5 +1,5 @@
 ---
-description: Port one FastAPI endpoint to Rust, replay a successful request and a rejection, and see what changed for the client in FastRust API v0.3.0.
+description: Port one FastAPI endpoint to Rust, replay a successful request and a rejection, and see what changed for the client in FastRust API v0.4.0.
 ---
 
 # Bring one FastAPI endpoint to Rust
@@ -12,10 +12,10 @@ created by [Sebastián Ramírez](https://github.com/tiangolo).
 
 ## Try the print shop
 
-With Rust 1.95 or later, start the [v0.3.0 starter](https://github.com/pclemente/fastrust-api/releases/tag/v0.3.0):
+With Rust 1.95 or later, start the [v0.4.0 starter](https://github.com/pclemente/fastrust-api/releases/tag/v0.4.0).
 
 ```sh
-git clone --branch v0.3.0 https://github.com/pclemente/fastrust-api
+git clone --branch v0.4.0 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
@@ -45,7 +45,7 @@ struct from a sequence by assigning each value to a field in order. The
 OpenAPI schema says the body must be an object, and a client should be
 able to rely on that.
 
-In v0.3.0 the response is **422** at `["body"]`. If you intend to accept an
+Since v0.3.0 the response is **422** at `["body"]`. If you intend to accept an
 array, declare a vector or tuple. A list of objects can still report exactly
 which entry failed. For example, the [comparison suite](../conformance/cases.py)
 sends these two requests to `POST /v1/jobs` on separate Rust and FastAPI servers.

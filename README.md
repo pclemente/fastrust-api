@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml/badge.svg)](https://github.com/pclemente/fastrust-api/actions/workflows/ci.yml) · [crates.io](https://crates.io/crates/fastrust-api) · [Developer guide](https://pclemente.github.io/fastrust-api/guide/) · [Rust API reference](https://pclemente.github.io/fastrust-api/rust/fastrust/) · [Browse the sample API](https://pclemente.github.io/fastrust-api/reference.html) · [Releases](https://github.com/pclemente/fastrust-api/releases)
 
-**FastRust API is a Rust web framework for building typed HTTP APIs.** Write a handler, put the rules on the request type, and get a running endpoint, field-level validation, an OpenAPI 3.1 contract, and interactive docs. Ship one release for servers, containers, and serverless functions.
+**FastRust API is a web framework for building typed APIs in Rust.** Write a handler, put the validation rules on the request type and open `/docs` to try it. FastRust builds an OpenAPI 3.1 document from those same types. Run the same routes on a server, in Kubernetes or in a serverless function.
 
 Add [`fastrust-api`](https://crates.io/crates/fastrust-api) to an existing Cargo project with Rust 1.95 or later.
 
@@ -12,7 +12,9 @@ cargo add fastrust-api@0.3.0 --rename fastrust
 
 The examples use `fastrust` as the Rust import name. The package called `fastrust` on crates.io belongs to a different project. [Build your first endpoint](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/) or [run the print shop](#try-the-starter).
 
-What I like about FastAPI is the distance between an idea and a request I can try: write the model, open `/docs`, send the request, change the handler, try again. I wanted to keep that loop when moving a service to Rust. FastRust builds on axum, Serde, Schemars and validator. When you need a SQLx pool or a Tower middleware layer, you can use them directly.
+What I like about FastAPI is how quickly I can try something out. I change the model, save the file and send the request again from `/docs`. I wanted to keep that way of working in Rust. FastRust builds on axum, Serde, Schemars and validator. You can use a SQLx pool or a Tower layer directly.
+
+**New in 0.4** · [Expose a stock lookup over HTTP and MCP](#one-stock-lookup-two-clients), [keep a resource alive while a response streams](docs/scoped-dependencies.md) or [check what changed on the wire](docs/compatibility.md#moving-from-03-to-04).
 
 **Do I need Python or Go?** No. The framework, endpoint macros, CLI, HTTP server, and Lambda entry point are Rust. Python runs the FastAPI comparison, builds the project manual, and drives test tools. The one Go file is an HTTP load generator used to benchmark both servers. Neither language is needed to build or deploy your API. [See the architecture and dependency boundaries](docs/architecture.md).
 
@@ -23,7 +25,7 @@ What I like about FastAPI is the distance between an idea and a request I can tr
 With [Rust 1.95 or later](https://rustup.rs/) installed, run:
 
 ```sh
-git clone --branch v0.3.0 https://github.com/pclemente/fastrust-api
+git clone --branch v0.4.0 https://github.com/pclemente/fastrust-api
 cd fastrust-api
 cargo dev
 ```
@@ -107,13 +109,40 @@ fastrust dev
 
 `cargo dev` is the shortcut in **this repository**. The installed `fastrust dev` finds a single-binary project on its own. Use `fastrust run` to try an optimized build without the watcher. The [five-part tutorial](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/) continues through path and query inputs, errors, HTTP tests, and persistence.
 
+## One stock lookup, two clients
+
+How much paper is left in the shop? The website can ask with `GET /stock/paper`.
+An assistant can call `get_stock` with `{"item":"paper"}`. Both use the same
+[Rust function](examples/inventory/src/lib.rs). You decide which functions a
+client can discover as tools.
+
+Stop the starter, then run this from the checkout.
+
+```sh
+cargo run --locked -p fastrust-inventory
+```
+
+In another terminal, run `curl -fsS http://127.0.0.1:8000/stock/paper`.
+You get `{"available":5}`. Point an MCP client at `http://127.0.0.1:8000/mcp`
+and call `get_stock` for paper. The same object comes back as structured content.
+
+[Try the tool with curl](docs/mcp.md) and see how to restrict access. The
+`mcp` feature is optional. Tools are registered separately from REST routes.
+To protect both, apply authentication middleware to the finished axum router.
+
 ## Migrate from FastAPI
 
-**Upgrading from v0.2.3?** A named request model now expects a JSON object.
-For `POST /quotes`, send `{"copies":3}`. The positional array `[3]` now returns
-422. Typed lists and tuples still accept arrays. [Try the three requests](docs/port-one-endpoint.md).
+Start with one endpoint whose clients you know. For `POST /quotes`, try
+`{"copies":3}`, `{"copies":0}` and `[3]`. The first returns €13.50. The second
+fails on the field. The last fails on the body because the model expects an
+object. [Run all three requests](docs/port-one-endpoint.md), then replay a
+success and a rejection from your own application.
 
-Pick one endpoint whose clients you know. The [migration walkthrough](docs/migration.md) starts with `POST /quotes`: three copies return 200 and 1350 euro cents; zero copies return 422. Try the same exercise with your own route: replay a success and a rejection, and compare its OpenAPI operation before switching traffic.
+The [comparison suite](conformance/README.md) sends 48 HTTP cases to FastRust
+and FastAPI 0.170.1, checks the two OpenAPI documents and connects an MCP
+client to each server. Two cases deliberately expect different results.
+A numeric string in a JSON integer field is one. Sending JSON as `text/plain`
+is the other.
 
 If you try a port, [tell me how that endpoint went](https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml). A route that worked unchanged is useful to hear about, too. The method, an example request and what your client received are enough.
 
@@ -121,10 +150,11 @@ If you try a port, [tell me how that endpoint went](https://github.com/pclemente
 | --- | --- |
 | Pydantic `BaseModel` and `Field(ge=1, le=100)` | A Serde struct with `JsonSchema` and `Validate`; the same range goes on its field. [Model validation](docs/validation.md) |
 | `APIRouter` and `Depends` | Group routes with `ApiRouter`. Use `Extension<T>` for an application service and `Depends<T>` to reuse an extracted value within one request. [Dependencies and overrides](docs/scoped-dependencies.md) |
+| A context-managed dependency | Use `RequestScoped<T>` to hold a resource through the response. Limit simultaneous checkouts with `max_concurrency`. [Resource lifetimes](docs/scoped-dependencies.md) |
 | `response_model` and `HTTPException` | Return a public output struct or a typed `HttpError`. Declare alternate status codes on the route so clients can discover them. [HTTP responses](docs/http-responses.md) |
 | `TestClient` | Send an HTTP request to the router with Tower's `oneshot` and assert on the status and JSON. [A complete test](examples/guide/tests/tutorial.rs) |
 
-One migration detail that matters: Pydantic's ordinary integer field can accept `{"copies":"3"}`. The Rust handler above rejects it because the JSON value is a string. If existing clients rely on that spelling, the optional [boolean and integer adapters](docs/validation.md#port-a-field-that-accepted-flexible-booleans-or-integers) let you opt in **per field**. The [compatibility guide](docs/compatibility.md) and [index of 108 FastAPI topics](docs/feature-index.md) distinguish framework features, integrations, and behavior that needs an explicit port.
+For example, Pydantic's ordinary integer field can accept `{"copies":"3"}`. The Rust handler above rejects it because the JSON value is a string. If existing clients rely on that spelling, the optional [boolean and integer adapters](docs/validation.md#port-a-field-that-accepted-flexible-booleans-or-integers) let you opt in **per field**. The [compatibility guide](docs/compatibility.md) and [index of 109 FastAPI topics](docs/feature-index.md) distinguish framework features, integrations, and behavior that needs an explicit port.
 
 ## Go beyond a single handler
 
@@ -159,15 +189,23 @@ Pin one release tag across environments. The handlers, validation rules, and Ope
 
 The [deployment guide](docs/deployment.md) walks through each setup. To try the starter without compiling it, [download a Linux binary or AWS Lambda ZIP](docs/release-artifacts.md) for x86-64 or ARM64.
 
-Only `docs-ui` is enabled by default in the framework crate. Set `default-features = false` to leave the two viewers out of the binary while keeping `/openapi.json`. Multipart, WebSockets, JSON Lines, additional model types, and field coercion are separate [Cargo features](crates/fastrust/Cargo.toml).
+Only `docs-ui` is enabled by default in the framework crate. Set `default-features = false` to leave the two viewers out of the binary while keeping `/openapi.json`. MCP, multipart, WebSockets, JSON Lines, additional model types and field coercion are separate [Cargo features](crates/fastrust/Cargo.toml).
 
 ## Performance
 
-In the published [v0.1.0 benchmark](docs/performance.md), the validated quote endpoint served a median **31,605 requests/s** in FastRust API and **9,288 requests/s** in FastAPI on the same M1 Pro, with one server worker each. That's three local trials of an in-memory handler. It doesn't measure a database query, a Lambda cold start, or performance on your cluster. The [runner](benchmarks/run.py) and [raw results](benchmarks/sample-m1-pro.json) are available so you can repeat the comparison with a route that matters to you.
+On an M1 Pro, building an app with 600 routes and OpenAPI took a median
+**6.85 ms** in 0.4.0, down from 19.26 ms in 0.3.0. With OpenAPI disabled,
+the median went from 0.85 to 0.93 ms.
+
+In a separate local comparison the validated quote endpoint served a median
+**22,227 requests/s** in FastRust API 0.4.0 and **6,680** in FastAPI 0.170.1.
+That’s five trials with one worker each and no database. [See the setup,
+the full range and the commands to repeat both measurements](docs/performance.md).
+[Raw HTTP results](benchmarks/sample-0.4.0-m1-pro.json).
 
 ## Review an API change
 
-For a contributor or an AI coding agent, the unit of work is a request: what should the caller send, what should come back, and what should appear in OpenAPI? The [Rust working agreements](AGENTS.md) explain how to keep a change small and test it. For a change to the starter, run these from the framework checkout:
+If you’re working with an AI coding agent, give it a method, a path, a sample request and an expected response. Ask for the HTTP test and the OpenAPI diff in the same change. The [Rust working agreements](AGENTS.md) explain how to keep a change small and test it. For a change to the starter, run these from the framework checkout:
 
 ```sh
 cargo build --locked -p fastrust-starter --features lambda --bin bootstrap

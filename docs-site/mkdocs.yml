@@ -51,6 +51,7 @@ nav:
       - Parameters, dependencies and streams: recipes.md
       - Routing, middleware and lifespan: advanced.md
       - Uploads, SSE and WebSockets: transports.md
+      - Serve an MCP tool: mcp.md
       - Tracing, GraphQL and HTTPS: observability.md
       - Deploy your API: deployment.md
       - Use a prebuilt binary: release-artifacts.md
