@@ -2,10 +2,14 @@
 use fastrust_inventory as inventory;
 
 use fastrust::{
-    axum::response::IntoResponse, extra::RequestScoped, http::StatusCode,
-    model_types::NaiveDateTime, prelude::*,
+    axum::response::{IntoResponse, Sse, sse::Event},
+    extra::RequestScoped,
+    http::StatusCode,
+    model_types::NaiveDateTime,
+    prelude::*,
 };
-use std::{io, thread};
+use futures_util::stream::{self, BoxStream};
+use std::{convert::Infallible, io, thread};
 use tokio::net::TcpListener;
 
 fn default_limit() -> u32 {
@@ -202,6 +206,25 @@ async fn dependency(a: TenantGuard, b: TenantGuard) -> Json<TenantCheck> {
     })
 }
 
+#[get("/prices/text", operation_id = "price_text")]
+async fn price_text() -> JsonLines<&'static str> {
+    JsonLines::new(stream::iter(["12.34", "5.60"]))
+}
+
+// Fixed JSON numbers for a wire-format comparison. No price arithmetic.
+#[get("/prices/numbers", operation_id = "price_numbers")]
+async fn price_numbers() -> JsonLines<f64> {
+    JsonLines::new(stream::iter([12.34, 5.6]))
+}
+
+type EventFeed = BoxStream<'static, Result<Event, Infallible>>;
+
+#[get("/events", operation_id = "events")]
+async fn events() -> Sse<EventFeed> {
+    let events = (1..=2).map(|n| Ok(Event::default().data(n.to_string())));
+    Sse::new(Box::pin(stream::iter(events)))
+}
+
 #[get("/worker/{id}", operation_id = "worker")]
 fn worker(
     Path(id): Path<u32>,
@@ -225,6 +248,9 @@ async fn main() -> io::Result<()> {
         .route(probe_labels())
         .route(schedule())
         .route(dependency())
+        .route(price_text())
+        .route(price_numbers())
+        .route(events())
         .route(inventory::stock())
         .route(preflight())
         .route(credential_kind())

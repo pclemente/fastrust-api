@@ -16,6 +16,9 @@ def check(doc):
     assert doc["openapi"].startswith("3.1.") and doc["info"]["title"] == "Conformance"
     assert "/mcp" not in doc["paths"]
     routes = {
+        ("/prices/text", "get"): ("price_text", "200"),
+        ("/prices/numbers", "get"): ("price_numbers", "200"),
+        ("/events", "get"): ("events", "200"),
         ("/stock/{item}", "get"): ("stock", "200"),
         ("/presses/{id}", "get"): ("lookup", "200"),
         ("/jobs", "post"): ("create_job", "201"),
@@ -45,6 +48,22 @@ def check(doc):
         response = operation["responses"][status]
         if status in {"204", "205"}:
             assert "content" not in response, response
+
+    # FastAPI emits itemSchema. FastRust keeps OpenAPI 3.1 valid with
+    # a vendor extension and publishes the concrete JSON Lines scalar type.
+    for path, content_type, scalar in [
+        ("/prices/text", "application/jsonl", "string"),
+        ("/prices/numbers", "application/jsonl", "number"),
+        ("/events", "text/event-stream", "object"),
+    ]:
+        media = op(path, "get")["responses"]["200"]["content"][content_type]
+        if "itemSchema" in media:
+            item = media["itemSchema"]
+        else:
+            item = media["schema"]["x-item-schema"]
+            assert item["type"] == scalar, item
+        if path == "/events":
+            assert item["properties"]["data"]["type"] == "string", item
 
     params = {(v["in"], v["name"]): v for v in op("/presses/{id}", "get")["parameters"]}
     assert params.keys() == {("path", "id"), ("header", "x-trace"), ("cookie", "theme"), ("query", "limit"), ("query", "tags")}

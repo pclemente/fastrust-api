@@ -1,6 +1,8 @@
 """FastAPI side of the wire contract. No shared handlers or response code."""
+from collections import abc
 from contextlib import asynccontextmanager
 from datetime import datetime
+from decimal import Decimal
 import os
 from pathlib import Path as FilePath
 import socket
@@ -8,6 +10,7 @@ import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, FastAPI, Form, Header, Path, Query, Response
+from fastapi.responses import EventSourceResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 import uvicorn
@@ -16,6 +19,26 @@ app = FastAPI(title="Conformance", version="1")
 tools = app.mcp()
 router = APIRouter(prefix="/v1", tags=["printing"])
 Identifier = Annotated[int, Path(ge=0, le=2**32 - 1)]
+
+
+# Bare annotations intentionally exercise FastAPI 0.170.2. Pydantic and
+# jsonable_encoder serialize the same Decimal differently on these two paths.
+@router.get("/prices/text", operation_id="price_text")
+def price_text() -> abc.Iterator:
+    yield Decimal("12.34")
+    yield Decimal("5.60")
+
+
+@router.get("/prices/numbers", operation_id="price_numbers")
+def price_numbers() -> abc.Iterable:
+    yield Decimal("12.34")
+    yield Decimal("5.60")
+
+
+@router.get("/events", operation_id="events", response_class=EventSourceResponse)
+async def events() -> abc.AsyncIterator:
+    yield 1
+    yield 2
 
 
 class Stock(BaseModel):

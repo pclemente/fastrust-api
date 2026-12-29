@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["fastapi==0.170.1", "pydantic==2.14.4", "httpx==0.28.1"]
+# dependencies = ["fastapi==0.170.2", "pydantic==2.14.4", "httpx==0.28.1"]
 # ///
 """Record native FastAPI/Pydantic JSON/query coercion, including i64 bounds."""
 import asyncio

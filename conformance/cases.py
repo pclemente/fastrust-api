@@ -9,6 +9,7 @@ class Expect:
     status: int
     json: object = ABSENT           # None is a JSON null, not an omitted check.
     loc: tuple | None = None        # Location in the validation error envelope.
+    stream: bytes | None = None   # Keep delimiters and JSON scalar types exact.
     empty: bool = False
     headers: dict = field(default_factory=dict)
     redirect_to: str | None = None  # Origin-relative destination after resolution.
@@ -35,7 +36,15 @@ receipt = {"title": "Issue 4", "copies": 5}
 job = {"displayName": "Issue 4", "sheets": [{"copies": 2}, {"copies": 3}], "internal_note": "draft"}
 form = {"Content-Type": "application/x-www-form-urlencoded"}
 
+json_lines = {"Content-Type": "application/jsonl"}
+
 CASES = [
+    Case("decimal iterator yields strings", "GET", "/v1/prices/text",
+         Expect(200, stream=b'"12.34"\n"5.60"\n', headers=json_lines)),
+    Case("decimal iterable yields numbers", "GET", "/v1/prices/numbers",
+         Expect(200, stream=b'12.34\n5.6\n', headers=json_lines)),
+    Case("async iterator yields events", "GET", "/v1/events",
+         Expect(200, stream=b"data: 1\n\ndata: 2\n\n", headers={"Content-Type": "text/event-stream"})),
     Case("regular stock lookup", "GET", "/v1/stock/paper", Expect(200, {"available": 5})),
     Case("stateless MCP rejects GET", "GET", "/mcp", Expect(405)),
     Case("MCP disallowed browser origin", "POST", "/mcp", Expect(403),

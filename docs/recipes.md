@@ -69,3 +69,27 @@ The response has `Content-Type: application/jsonl`, and its body is:
 ```
 
 Use `JsonLines::try_new` for a fallible source such as a database cursor, or `JsonLines::validated` to apply the item's validator rules. A client disconnect drops the source. If a record fails after response headers have been sent, the stream stops; HTTP cannot replace the status already sent to the client. OpenAPI 3.1 represents the response as a string with an `x-item-schema` extension that identifies the schema for each line.
+
+## Port a streaming generator
+
+With [FastAPI 0.170.2](https://github.com/fastapi/fastapi/releases/tag/0.170.2),
+a generator's return annotation can affect the JSON a client receives. Both
+price endpoints in the [Python example](../conformance/reference.py) yield
+`Decimal("12.34")` and `Decimal("5.60")`. Compare what arrives on the wire
+before choosing the item type in [Rust](../conformance/src/main.rs).
+
+| Request | Python return annotation | Rust response | Second record |
+| --- | --- | --- | --- |
+| `GET /v1/prices/text` | `collections.abc.Iterator` | `JsonLines<&'static str>` | `"5.60"` |
+| `GET /v1/prices/numbers` | `collections.abc.Iterable` | `JsonLines<f64>` | `5.6` |
+| `GET /v1/events` | `collections.abc.AsyncIterator` with `EventSourceResponse` | axum `Sse` | `data: 2` followed by a blank line |
+
+The numbers here are fixed examples for serialization. Use integer minor units
+or a decimal type for price calculations. A client that needs the trailing
+zero should keep the string representation.
+
+The [comparison runner](../conformance/run.py) checks the exact bytes and
+delimiters. In FastAPI, look for `itemSchema` on the media type. FastRust
+uses `schema.x-item-schema` in OpenAPI 3.1. For server-sent events it describes
+`data`, `event`, `id` and `retry`. A raw axum event can carry plain text, so
+clients should only parse `data` as JSON when the application promises JSON.

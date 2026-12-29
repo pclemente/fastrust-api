@@ -81,11 +81,15 @@ def probe(port, case, want):
             assert isinstance(issue["loc"], list) and issue["msg"] and issue["type"], issue
         if want.loc is not None:
             assert list(want.loc) in [issue["loc"] for issue in detail], detail
+    if want.stream is not None:
+        assert raw == want.stream, raw
     if want.empty:
         assert raw == b"", raw
     for name, value in want.headers.items():
         actual = response_headers[name.lower()]
-        if name.lower() == "allow":
+        if name.lower() == "content-type":
+            assert actual.split(";")[0] == value, response_headers
+        elif name.lower() == "allow":
             assert sorted(v.strip() for v in actual.split(",")) == sorted(value.split(", ")), response_headers
         else:
             assert actual == value, response_headers

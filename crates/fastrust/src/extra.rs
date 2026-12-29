@@ -86,7 +86,20 @@ impl<S> ApiOutput for Sse<S> {
         op.success(
             "Event stream",
             "text/event-stream",
-            serde_json::json!({"type":"string"}),
+            // SSE permits plain text, JSON and comment-only heartbeats.
+            // Describe the decoded fields without requiring a data payload.
+            serde_json::json!({
+                "type": "string",
+                "x-item-schema": {
+                    "type": "object",
+                    "properties": {
+                        "data": { "type": "string" },
+                        "event": { "type": "string" },
+                        "id": { "type": "string" },
+                        "retry": { "type": "integer", "minimum": 0 }
+                    }
+                }
+            }),
         );
     }
 }

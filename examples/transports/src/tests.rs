@@ -66,9 +66,18 @@ async fn form_validation_and_multipart_match_the_http_contract() {
     let doc = json(request(Method::GET, "/openapi.json", "text/plain", "").await).await;
     assert!(doc["paths"]["/uploads"]["post"]["responses"]["413"].is_object());
     assert!(doc["paths"]["/labels"]["post"]["requestBody"]["content"][media].is_object());
-    assert!(
-        doc["paths"]["/progress"]["get"]["responses"]["200"]["content"]["text/event-stream"]
-            .is_object()
+    let schema = &doc["paths"]["/progress"]["get"]["responses"]["200"]["content"]["text/event-stream"]
+        ["schema"];
+    assert_eq!(schema["type"], "string");
+    let event = &schema["x-item-schema"];
+    assert_eq!(event["type"], "object");
+    assert!(event.get("required").is_none());
+    for field in ["data", "event", "id"] {
+        assert_eq!(event["properties"][field]["type"], "string");
+    }
+    assert_eq!(
+        event["properties"]["retry"],
+        json!({"type":"integer","minimum":0})
     );
     assert!(doc["paths"]["/echo"].is_null());
 }

@@ -6,8 +6,9 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-fastrust = { workspace = true, features = ["coerce", "mcp", "model-types"] }
+fastrust = { workspace = true, features = ["coerce", "json-lines", "mcp", "model-types"] }
 fastrust-inventory = { path = "../examples/inventory", default-features = false }
+futures-util = "0.3"
 serde.workspace = true
 schemars.workspace = true
 tokio.workspace = true
