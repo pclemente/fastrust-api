@@ -14,6 +14,7 @@ import statistics
 import subprocess
 import sys
 import time
+import tomllib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -95,7 +96,9 @@ def main():
         ap.error("all measurement parameters must be positive")
     subprocess.run(["cargo", "build", "--locked", "--release", "-p", "fastrust-starter",
                     "--bin", "starter"], cwd=ROOT, check=True)
+    workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]
     info = {
+        "fastrust_api": workspace["package"]["version"],
         "system": platform.platform(), "architecture": platform.machine(),
         "rust": output("rustc", "--version"), "go": output("go", "version"),
         "python": platform.python_version(), "packages": {p: version(p) for p in PACKAGES},

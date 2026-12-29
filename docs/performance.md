@@ -1,36 +1,90 @@
-# Measuring the HTTP path
+# Measuring FastRust API
 
-These two handlers from the starter fit in memory and have no downstream calls. One parses a path parameter and serializes an integer (`GET /runs/42`). The other deserializes JSON, checks that the integer is between 1 and 100, and serializes a quote (`POST /quotes` with `{"copies":2}`). The [Python service](../benchmarks/reference.py) implements the same operations using FastAPI and Pydantic.
+How long does it take to build the router? How many requests can it serve?
+These experiments measure those separately. Both ran on an Apple M1 Pro
+with 8 cores, 16 GiB of memory, macOS 27.3 and Rust 1.95.0.
 
-## A local sample, December 10, 2026
+## Building a router
 
-These measurements are for [v0.1.0](https://github.com/pclemente/fastrust-api/releases/tag/v0.1.0). Rerun the script for another release or workload.
+The [Rust benchmark](../crates/fastrust/benches/routers.rs) registers 30
+shops with 20 presses apiece. Each of the 600 endpoints has a path parameter,
+a query parameter and a typed response. With documentation enabled, startup
+also generates the OpenAPI document and serializes it once.
 
-Apple M1 Pro (8 cores, 16 GiB), macOS 27.2.1. Rust 1.95.0; Python 3.12.12; FastAPI 0.167.0, Pydantic 2.14.4 and Uvicorn 0.56.0; Go 1.26.5. Each row shows the median of three trials. The range spans the lowest and highest throughput measured for that row.
+```sh
+cargo bench --locked -p fastrust-api --bench routers
+```
+
+The baseline is [the previous main revision](https://github.com/pclemente/fastrust-api/commit/f1c4436a13102682406d3d7085c147c1de4ada1a)
+with the same benchmark file and `[[bench]]` entry added. Each run warms
+up once, then times 21 builds in the optimized bench profile. The timer
+stops before the router is dropped. I ran the two binaries six times each,
+alternating which went first. All numbers below are in milliseconds.
+
+| Build | OpenAPI | Six run medians | Median |
+| --- | --- | --- | ---: |
+| 0.3.0 | On | 18.969, 19.557, 19.627, 18.252, 21.795, 16.811 | 19.263 |
+| 0.4.0 | On | 6.714, 6.928, 6.833, 6.215, 9.292, 6.865 | 6.849 |
+| 0.3.0 | Off | 0.922, 0.794, 0.801, 0.876, 0.896, 0.823 | 0.850 |
+| 0.4.0 | Off | 0.876, 0.936, 0.917, 0.815, 0.976, 1.017 | 0.927 |
+
+The largest change is in [building the OpenAPI document](../crates/fastrust/src/app/document.rs).
+The renderer can move completed schemas and responses into place and reuse
+validation metadata. With document generation disabled, both medians are
+under a millisecond and the newer build was slightly slower. Neither timing
+includes process startup, network I/O or a Lambda cold start.
+
+## Serving HTTP requests
+
+The starter and its [FastAPI equivalent](../benchmarks/reference.py) handle
+the same two requests. `GET /runs/42` parses a path parameter and returns
+the number 42. `POST /quotes` parses `{"copies":2}`, validates 1–100 copies
+and returns `{"total_cents":900,"currency":"EUR"}`. The Python model uses a
+strict integer so both implementations reject `"2"` during the preflight check.
+
+Each row gives the median of five trials. The range shows the lowest and
+highest throughput observed, including the slowest Rust GET trial.
 
 | Endpoint | Server | Requests/s | Range, requests/s | p50 (ms) | p95 (ms) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `GET /runs/42` | FastRust API | 35,355 | 33,990–36,860 | 0.408 | 0.898 |
-| `GET /runs/42` | FastAPI | 10,381 | 10,247–10,476 | 1.346 | 2.677 |
-| `POST /quotes` | FastRust API | 31,605 | 28,525–37,343 | 0.436 | 1.071 |
-| `POST /quotes` | FastAPI | 9,288 | 8,714–9,554 | 1.499 | 3.023 |
+| `GET /runs/42` | FastRust API 0.4.0 | 28,895 | 13,256–31,157 | 0.464 | 1.141 |
+| `GET /runs/42` | FastAPI 0.170.1 | 7,709 | 6,995–8,451 | 1.751 | 3.933 |
+| `POST /quotes` | FastRust API 0.4.0 | 22,227 | 21,681–30,774 | 0.531 | 1.504 |
+| `POST /quotes` | FastAPI 0.170.1 | 6,680 | 5,095–7,660 | 1.886 | 4.998 |
 
-The stripped Rust starter was 3,482,624 bytes (3.32 MiB) with the offline documentation included. That is the executable on this Mac, not a container image or a Lambda deployment package.
+The release starter executable on this Mac was 3,582,720 bytes (3.42 MiB)
+including the offline documentation viewers. The [raw measurements](../benchmarks/sample-0.4.0-m1-pro.json)
+include every trial, environment versions and binary size. The earlier
+[0.1.0 sample](../benchmarks/sample-m1-pro.json) used different software
+versions and three trials on a shared development machine. The spread within
+a single run makes direct comparisons between releases unreliable.
 
-This was a shared development machine. The spread between trials reflects background load as well as the servers and client. The results describe these small HTTP handlers and this setup; they do not measure database work, TLS, cold starts, idle memory guarantees, or either framework on Kubernetes. [Raw measurements and environment](../benchmarks/sample-m1-pro.json).
+### Reproduce the HTTP comparison
 
-## Reproduce
-
-Use Linux or macOS with Rust 1.95, Python 3.12, and Go 1.22 or later. From the repository root:
+On Linux or macOS with Rust 1.95, Python 3.12 and Go 1.22 or later, run
+these commands from the repository root.
 
 ```sh
 python3.12 -m venv /tmp/fastrust-perf
 /tmp/fastrust-perf/bin/pip install -r benchmarks/requirements.txt
-/tmp/fastrust-perf/bin/python benchmarks/run.py --output /tmp/fastrust-results.json
+/tmp/fastrust-perf/bin/python benchmarks/run.py --trials 5 --output /tmp/fastrust-results.json
 ```
 
-The runner builds the release starter with the checked-in Cargo lockfile and default features. It starts that binary and Uvicorn on separate loopback ports, switches off access logs, and sets one Tokio worker thread and one Uvicorn worker. Uvicorn uses uvloop and httptools. The Rust starter still runs its normal tracing middleware with the logging filter off.
+The [runner](../benchmarks/run.py) builds the release starter with its
+default features and locked dependencies. It starts that binary and Uvicorn
+on separate loopback ports with access logging off, one Tokio worker thread
+and one Uvicorn worker. The Python side uses Python 3.12.12, Pydantic 2.14.4,
+Uvicorn 0.56.0, uvloop and httptools. The Rust starter keeps its tracing
+middleware with the logging filter off.
 
-Before timing, the runner checks a valid request and four validation failures against each server. The [Go client](../benchmarks/client.go) uses HTTP/1.1 keep-alive and 16 concurrent connections. It decodes and checks every measured response. Each sample has two seconds of warmup followed by four seconds of measurement; each server/endpoint pair runs three times, alternating the order of the servers. The driver fails on an unexpected status, media type, response body, timeout or connection error.
+After checking valid and invalid requests, the [Go client](../benchmarks/client.go)
+uses 16 concurrent HTTP/1.1 keep-alive connections. Each trial warms up for
+two seconds and measures four seconds. The server order alternates. The
+client checks every response and stops on an unexpected status, media type,
+body, timeout or connection error.
 
-These are **closed-loop** measurements: each client connection sends its next request after reading the previous response. The latency percentiles therefore describe completed requests at this concurrency, not time spent queueing under a fixed arrival rate. The client shares the host with both servers; Python and Rust can be limited by different parts of the setup. Use a separate load generator and your own traffic profile when sizing a service.
+This is a closed-loop test. Each connection sends its next request only after
+the last one finishes. Both servers and the client share the machine, so the
+load generator can affect the result. For capacity planning, use a separate
+load generator, realistic arrival rates, and your own database, authentication
+and deployment limits.
