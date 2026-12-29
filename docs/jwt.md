@@ -1,3 +1,7 @@
+---
+description: Run a Rust resource server that verifies JWT access tokens and checks the issuer, audience, expiry and scope before serving a report.
+---
+
 # Verify JWT access tokens
 
 The [reports service](../examples/identity/src/lib.rs) is a small resource server. Its verifier receives a bearer token and the scopes required by a route. It verifies an Ed25519 signature with a configured public key, then returns a subject the handler can use. The server never receives the private signing key.

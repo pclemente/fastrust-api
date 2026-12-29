@@ -1,3 +1,7 @@
+---
+description: Look up route attributes, request extractors and optional Cargo features. Check how FastRust API handles HEAD requests and empty responses.
+---
+
 # Endpoint and extractor reference
 
 Choose an argument by the part of the request it reads. The

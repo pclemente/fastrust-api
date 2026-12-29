@@ -1,3 +1,7 @@
+---
+description: Build a Rust API from an empty Cargo project. Write a handler, validate a request and try it in the generated OpenAPI docs.
+---
+
 # Build an API in Rust
 
 A handler defines an HTTP route. Its argument types tell FastRust API where to

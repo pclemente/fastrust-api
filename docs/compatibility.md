@@ -1,3 +1,7 @@
+---
+description: Check which FastAPI behaviours carry over to Rust, what needs an explicit change and which client requests to replay before switching servers.
+---
+
 # FastAPI migration: what carries over?
 
 FastRust API takes its design cues from [FastAPI](https://github.com/fastapi/fastapi).

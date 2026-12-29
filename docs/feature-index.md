@@ -1,3 +1,7 @@
+---
+description: Find the Rust equivalent of a FastAPI tutorial or advanced guide chapter, with links to working examples and known differences.
+---
+
 # FastAPI feature index
 
 This index accounts for every Markdown chapter in FastAPI’s tutorial, advanced guide, how-to and deployment directories at [FastAPI 0.170.3](https://github.com/fastapi/fastapi/tree/0.170.3/docs/en/docs). Each row explains how to approach a task in Rust. The [black-box suite](../conformance/README.md) separately records the wire contracts tested against a pinned FastAPI server.

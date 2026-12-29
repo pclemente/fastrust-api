@@ -1,3 +1,7 @@
+---
+description: Connect a Rust API to SQLite with SQLx. Create a post, increment its likes with one SQL statement and read the result back.
+---
+
 # Persist a resource with SQLx
 
 The previous example calculates a price without retaining anything. When a

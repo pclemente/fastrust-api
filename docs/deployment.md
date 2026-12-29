@@ -1,3 +1,7 @@
+---
+description: Run the same Rust print shop as an HTTP service, in a Kubernetes pod or on AWS Lambda. Check a quote from each environment.
+---
+
 # Deploy a FastRust API
 
 Choose the entry point that matches how requests reach your application. If the host forwards HTTP to a port, run the HTTP server: the same binary can serve a local machine, a VM, or a container on a compatible OS and CPU. If the host delivers function invocations instead, connect the router to its runtime. The included function example uses AWS Lambda and API Gateway v2. Both entry points use [the same print shop routes](../examples/starter/src/lib.rs).

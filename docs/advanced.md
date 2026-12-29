@@ -1,3 +1,7 @@
+---
+description: Share a database pool across routes, run tasks after the response and shut down a FastRust API service gracefully.
+---
+
 # Beyond a single router
 
 FastRust API owns the endpoint contract, model extractors, documentation routes and TCP lifespan helper. Once you call `into_router()`, you have an axum router. Use that boundary when adding middleware, templates, static assets or another application.

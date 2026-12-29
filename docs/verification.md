@@ -1,3 +1,7 @@
+---
+description: Run the Rust test suite and compare a live FastRust API with FastAPI. See which HTTP, OpenAPI and MCP behaviours each check covers.
+---
+
 # What is tested?
 
 A passing contract test tells you something specific: the two implementations

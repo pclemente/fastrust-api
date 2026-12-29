@@ -1,3 +1,7 @@
+---
+description: Verify a bearer token, check OAuth scopes and describe authentication in OpenAPI. See which checks belong in the application.
+---
+
 # Authentication
 
 Use `Authenticated<V>` when a handler needs a verified identity. Implement `VerifyBearer` for the service that already knows about your sessions or identity provider, then install one shared instance with an axum extension. Here is a complete in-memory session lookup suitable for a test:

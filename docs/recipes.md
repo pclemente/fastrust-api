@@ -1,3 +1,7 @@
+---
+description: Port a FastAPI streaming generator to Rust. Compare JSON Lines and server-sent events byte by byte and keep large IDs intact in JavaScript.
+---
+
 # Small patterns for an API service
 
 ## A bounded page size

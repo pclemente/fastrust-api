@@ -1,3 +1,7 @@
+---
+description: Return a typed 404 for an unknown print, handle invalid input with a 422 and document both responses for API clients.
+---
+
 # Return useful errors
 
 The [quote handler](request-models.md) has three public outcomes:

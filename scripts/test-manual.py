@@ -16,10 +16,13 @@ class Links(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.targets = []
         self.ids = set()
+        self.meta = {}
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if "id" in attrs:
             self.ids.add(attrs["id"])
+        if tag == "meta":
+            self.meta[attrs.get("name") or attrs.get("property")] = attrs.get("content")
         if tag in {"a","link","script","img","source"}:
             link = attrs.get("href") or attrs.get("src")
             if link: self.targets.append(link)
@@ -34,8 +37,22 @@ def check_files(site):
             cache[page] = html
         return cache[page]
     errors = []
+    descriptions = {}
     for page in pages:
         url = BASE + page.relative_to(site).as_posix()
+        if page.name == "index.html":
+            meta = read(page).meta
+            description = meta.get("description")
+            if not description or not meta.get("og:description"):
+                errors.append(f"{page}: missing page or share description")
+            elif description in descriptions:
+                errors.append(f"{page}: same description as {descriptions[description]}")
+            else:
+                descriptions[description] = page
+            if page.parent != site and meta.get("og:description") != description:
+                errors.append(f"{page}: sharing preview differs from the guide description")
+            if meta.get("og:url") != url.removesuffix("index.html"):
+                errors.append(f"{page}: incorrect share URL")
         for raw in read(page).targets:
             target = urlsplit(urljoin(url,raw))
             if target.netloc != "pclemente.github.io": continue
@@ -53,7 +70,7 @@ def check_files(site):
     assert (site/"rust/fastrust/struct.FastRust.html").is_file()
     search = json.loads((site/"guide/search/search_index.json").read_text())
     assert any("Request" in d["text"] and "rush" in d["text"] for d in search["docs"])
-    print(f"Checked links and anchors from {len(pages)} HTML pages.")
+    print(f"Checked links and anchors from {len(pages)} HTML pages and {len(descriptions)} page previews.")
 
 class LocalSite(SimpleHTTPRequestHandler):
     def log_message(self,*args): pass

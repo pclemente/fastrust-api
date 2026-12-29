@@ -1,3 +1,7 @@
+---
+description: Move or disable Swagger UI and ReDoc, add metadata to an OpenAPI operation and check the generated document in a test.
+---
+
 # Customize the docs and OpenAPI
 
 `FastRust::new(title, version)` records the API's public version. Route doc

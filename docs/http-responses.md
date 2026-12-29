@@ -1,3 +1,7 @@
+---
+description: Return JSON errors with headers, set a cookie and serve binary data from a Rust endpoint. Learn what clients see in the OpenAPI document.
+---
+
 # Working with HTTP responses
 
 A JSON endpoint should normally return `Json<PublicModel>`. Use the underlying

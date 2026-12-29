@@ -1,3 +1,7 @@
+---
+description: Build a quote endpoint with a print ID in the path, a rush option in the query and a validated number of copies in the JSON body.
+---
+
 # Model a request
 
 A quote needs three inputs: which print the customer wants, how many copies to

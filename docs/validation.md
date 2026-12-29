@@ -1,3 +1,7 @@
+---
+description: Map Pydantic field rules to Rust types. Validate JSON, forms and partial updates and decide when to accept a number written as a string.
+---
+
 # Request and response models
 
 For a JSON endpoint, start with one Rust struct that describes what the client can send. Derive `Deserialize` for parsing, `JsonSchema` for OpenAPI, and `Validate` for business rules. The `ValidatedJson` extractor runs those rules before your handler gets the value. Returning `ValidatedJson` runs them on the way out, too.

@@ -1,3 +1,7 @@
+---
+description: Serve GraphQL and a typed HTTP route on one Rust listener. Trace requests to both with OpenTelemetry and keep their API contracts separate.
+---
+
 # Mount GraphQL and export HTTP spans
 
 The [library service](../examples/interop/src/lib.rs) serves two separate contracts on one listener: `GET /edition/{id}` is a FastRust route described in OpenAPI, and `POST /graphql` executes an async-graphql schema. An outer axum middleware traces requests to both. The GraphQL and OpenTelemetry crates are dependencies of the example only.

@@ -1,3 +1,7 @@
+---
+description: Start with an empty Cargo project, serve your first Rust endpoint and try it in Swagger UI. Change the handler and watch the server reload.
+---
+
 # Your first endpoint
 
 You will build `GET /hello/Ada`. It returns HTTP 200 and

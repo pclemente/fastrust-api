@@ -1,3 +1,7 @@
+---
+description: Follow a request from a Rust route macro to an axum handler. See which dependencies ship with the server and how to inspect them with Cargo.
+---
+
 # How FastRust API is built
 
 An application builds and serves its API with Rust. You need a Rust toolchain

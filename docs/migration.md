@@ -1,3 +1,7 @@
+---
+description: Compare a FastAPI quote handler with its Rust equivalent. Replay the same requests and check the response bodies, status codes and validation errors.
+---
+
 # Moving one FastAPI route to Rust
 
 Start with a route whose callers you understand. Save its OpenAPI operation,

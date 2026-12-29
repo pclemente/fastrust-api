@@ -1,3 +1,7 @@
+---
+description: Exercise a Rust route without opening a port. Test a successful quote, a missing print and an invalid order with Tower, then check the OpenAPI contract.
+---
+
 # Test the HTTP contract
 
 Test the route with an HTTP request so the router, extractor, validation and

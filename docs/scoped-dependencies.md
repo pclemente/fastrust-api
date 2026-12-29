@@ -1,3 +1,7 @@
+---
+description: Share one lookup across Rust handlers and guards, bound concurrent checkouts and keep a resource alive until a streaming response ends.
+---
+
 # Share request checks across routes
 
 A handler should only take an identity or a request header as an argument when

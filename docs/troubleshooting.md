@@ -1,3 +1,7 @@
+---
+description: Find the cause of a Rust handler error, a 422 response or a rejected upload. Check which package and binary the FastRust CLI starts.
+---
+
 # Troubleshooting
 
 | Symptom | First check |

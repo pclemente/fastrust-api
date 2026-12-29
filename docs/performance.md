@@ -1,3 +1,7 @@
+---
+description: Reproduce the 600-route startup measurement and the single-worker HTTP benchmark. See the FastAPI and FastRust versions and hardware used.
+---
+
 # Measuring FastRust API
 
 How long does it take to build the router? How many requests can it serve?

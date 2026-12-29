@@ -43,11 +43,16 @@ def build(out, rustdoc):
         for page in contents.rglob("*.md"):
             source = DOCS / page.relative_to(contents)
             page.write_text(portable_links(source.read_text(), source))
-        for name, source in [
-            ("transports.md", ROOT / "examples/transports/README.md"),
-            ("cli.md", ROOT / "crates/fastrust-cli/README.md"),
+        # Add the guide's metadata to the staged copies only. The original
+        # READMEs also appear on GitHub and crates.io.
+        for name, source, description in [
+            ("transports.md", ROOT / "examples/transports/README.md",
+             "Try a Rust form, a file upload, server-sent events and a WebSocket in one browser demo. See how each request reaches axum."),
+            ("cli.md", ROOT / "crates/fastrust-cli/README.md",
+             "Install the FastRust CLI, choose a Cargo binary and run it with hot reload. See what happens when a build fails."),
         ]:
-            (contents / name).write_text(portable_links(source.read_text(), source))
+            body = portable_links(source.read_text(), source)
+            (contents / name).write_text(f"---\ndescription: {description}\n---\n\n{body}")
         shutil.copytree(ROOT / "docs-site/assets", contents / "assets")
         shutil.copytree(ROOT / "docs-site/overrides", tmp / "overrides")
         config = tmp / "mkdocs.yml"

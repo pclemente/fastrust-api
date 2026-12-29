@@ -1,3 +1,7 @@
+---
+description: Choose the Linux binary or Lambda bootstrap for your architecture, verify its checksum and run the print shop from one FastRust API release.
+---
+
 # Use one release across environments
 
 Choose one tag from [GitHub Releases](https://github.com/pclemente/fastrust-api/releases)
