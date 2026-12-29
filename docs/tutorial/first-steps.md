@@ -12,7 +12,7 @@ From a directory where you want to create the project:
 ```sh
 cargo new hello-api
 cd hello-api
-cargo add fastrust-api@0.3.0 --rename fastrust
+cargo add fastrust-api@0.4.0 --rename fastrust
 cargo add serde --features derive
 cargo add schemars@1
 cargo add tokio@1 --features macros,rt-multi-thread,net
@@ -75,7 +75,7 @@ ReDoc is at `/redoc`; the JSON contract is at `/openapi.json`.
 Stop the server with Ctrl+C to free port 8000. Install the CLI once, then start it from the `hello-api` directory:
 
 ```sh
-cargo install fastrust-cli --version 0.3.0 --locked
+cargo install fastrust-cli --version 0.4.0 --locked
 fastrust dev
 ```
 
@@ -88,5 +88,7 @@ fastrust run
 ```
 
 This uses Cargo's release profile and starts the same server without a watcher. The first release build recompiles dependencies with optimizations, so wait for Cargo's `Running` line before repeating the curl request. If your own workspace has several runnable binaries, [select a package and binary explicitly](../troubleshooting.md#which-application-will-the-cli-start).
+
+See the [CLI reference](https://pclemente.github.io/fastrust-api/guide/cli/) for workspace selection and server arguments.
 
 Continue to [Model a request](request-models.md).

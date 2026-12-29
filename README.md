@@ -7,7 +7,7 @@
 Add [`fastrust-api`](https://crates.io/crates/fastrust-api) to an existing Cargo project with Rust 1.95 or later.
 
 ```sh
-cargo add fastrust-api@0.3.0 --rename fastrust
+cargo add fastrust-api@0.4.0 --rename fastrust
 ```
 
 The examples use `fastrust` as the Rust import name. The package called `fastrust` on crates.io belongs to a different project. [Build your first endpoint](https://pclemente.github.io/fastrust-api/guide/tutorial/first-steps/) or [run the print shop](#try-the-starter).
@@ -59,7 +59,7 @@ From a directory **outside** the framework checkout, create an empty binary with
 
 ```toml
 [dependencies]
-fastrust = { package = "fastrust-api", version = "0.3.0" }
+fastrust = { package = "fastrust-api", version = "0.4.0" }
 serde = { version = "1", features = ["derive"] }
 schemars = "1"
 validator = { version = "0.20", features = ["derive"] }
@@ -99,10 +99,10 @@ async fn main() -> std::io::Result<()> {
 
 Run `cargo run` and repeat the curl request above. `ValidatedJson` reads the body and checks the field rule. The allowed range appears in OpenAPI, the doc comment becomes the operation summary, and only fields on `Quote` go back to the caller. You can add private fields to an internal model without exposing them through this response.
 
-For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the CLI once and start the watcher from your application's directory:
+For hot reload in your own project, stop `cargo run` with Ctrl+C first. Install the [CLI](https://pclemente.github.io/fastrust-api/guide/cli/) once and start the watcher from your application's directory:
 
 ```sh
-cargo install fastrust-cli --version 0.3.0 --locked
+cargo install fastrust-cli --version 0.4.0 --locked
 fastrust --version
 fastrust dev
 ```
@@ -116,7 +116,7 @@ An assistant can call `get_stock` with `{"item":"paper"}`. Both use the same
 [Rust function](examples/inventory/src/lib.rs). You decide which functions a
 client can discover as tools.
 
-Stop the starter, then run this from the checkout.
+[Watch the 21-second example](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-api-inventory.mp4) or stop the starter and run this from the checkout.
 
 ```sh
 cargo run --locked -p fastrust-inventory

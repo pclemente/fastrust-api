@@ -100,7 +100,7 @@ files belong to the chosen database.
 ## Using the watcher in your own project
 
 ```sh
-cargo install fastrust-cli --version 0.3.0 --locked
+cargo install fastrust-cli --version 0.4.0 --locked
 fastrust dev --package my-app --bin my-server
 ```
 

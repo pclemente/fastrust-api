@@ -62,6 +62,7 @@ nav:
       - Compatibility at a glance: compatibility.md
       - FastAPI feature index: feature-index.md
       - Endpoint and extractor reference: endpoints.md
+      - Development CLI: cli.md
       - What is tested: verification.md
       - Troubleshooting: troubleshooting.md
 validation:

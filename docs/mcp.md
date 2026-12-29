@@ -11,6 +11,8 @@ access to the operations that place or cancel orders.
 
 ## Try it locally
 
+[Watch the 21-second walkthrough](https://github.com/pclemente/fastrust-api/releases/download/v0.4.0/fastrust-api-inventory.mp4) or start the shop yourself.
+
 From the [repository](https://github.com/pclemente/fastrust-api) with port
 8000 free, start the [inventory example](../examples/inventory).
 
@@ -50,6 +52,10 @@ For an existing FastRust API project on 0.4, enable the `mcp` Cargo feature.
 Keep Serde with `derive`, Schemars and Tokio as direct dependencies, as in
 [first steps](tutorial/first-steps.md). FastRust re-exports the Rust MCP SDK
 as `rmcp`. Using that import keeps the macro and transport versions aligned.
+
+```sh
+cargo add fastrust-api@0.4.0 --rename fastrust --features mcp
+```
 
 Here is the complete [inventory library](../examples/inventory/src/lib.rs).
 The HTTP and MCP wrappers extract their own input types. The shared

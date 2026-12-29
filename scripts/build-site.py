@@ -43,8 +43,11 @@ def build(out, rustdoc):
         for page in contents.rglob("*.md"):
             source = DOCS / page.relative_to(contents)
             page.write_text(portable_links(source.read_text(), source))
-        transports = ROOT / "examples/transports/README.md"
-        (contents / "transports.md").write_text(portable_links(transports.read_text(), transports))
+        for name, source in [
+            ("transports.md", ROOT / "examples/transports/README.md"),
+            ("cli.md", ROOT / "crates/fastrust-cli/README.md"),
+        ]:
+            (contents / name).write_text(portable_links(source.read_text(), source))
         shutil.copytree(ROOT / "docs-site/assets", contents / "assets")
         shutil.copytree(ROOT / "docs-site/overrides", tmp / "overrides")
         config = tmp / "mkdocs.yml"

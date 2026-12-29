@@ -76,6 +76,9 @@ def check_browser(site):
             # The manual, search index and sample reference work without external assets.
             page.route("**/*",lambda r: r.continue_() if r.request.url.startswith((origin+"/","data:","blob:")) else r.abort())
             page.goto(home)
+            page.get_by_role("link", name="development server").click()
+            page.get_by_role("heading", name="FastRust CLI").wait_for()
+            page.goto(home)
             demo = page.get_by_role("complementary", name="Print shop example")
             assert demo.get_by_text("GET /stock/paper").is_visible()
             demo.get_by_text("MCP tool", exact=True).click()
