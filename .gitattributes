@@ -3,3 +3,4 @@
 crates/fastrust/assets/** linguist-vendored
 crates/fastrust/assets/licenses/** -whitespace
 docs/openapi.json linguist-generated
+conformance/print-jobs.json linguist-generated

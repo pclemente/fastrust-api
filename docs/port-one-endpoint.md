@@ -10,6 +10,9 @@ and returns, then use those Rust types to validate requests and generate its
 OpenAPI contract. The inspiration is [FastAPI](https://fastapi.tiangolo.com/),
 created by [Sebastián Ramírez](https://github.com/tiangolo).
 
+To start without installing anything, [compare five recorded requests](https://pclemente.github.io/fastrust-api/compare/).
+Switch between `"5"` and `5` and check which server returns a receipt.
+
 ## Try the print shop
 
 With Rust 1.95 or later, start the [v0.4.0 starter](https://github.com/pclemente/fastrust-api/releases/tag/v0.4.0).

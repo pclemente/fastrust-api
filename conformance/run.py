@@ -1,7 +1,9 @@
 """Run the two services and compare them with the expected wire and OpenAPI contracts."""
+import argparse
 import asyncio
 from contextlib import contextmanager
 from http.client import HTTPConnection
+from importlib.metadata import version
 import json
 import os
 from pathlib import Path
@@ -96,6 +98,14 @@ def probe(port, case, want):
     if want.redirect_to:
         current = f"http://127.0.0.1:{port}" + case.path
         assert urljoin(current, response_headers["location"]) == urljoin(current, want.redirect_to)
+    if case.example:
+        # Only the synthetic print jobs are published. Never copy arbitrary
+        # request headers, cookies or server metadata into the public site.
+        assert (case.method, case.path) == ("POST", "/v1/jobs")
+        assert set(headers) == {"Content-Type"}
+        assert response_headers["content-type"].split(";")[0] == "application/json"
+        return ({"content_type": headers["Content-Type"], "body": data.decode()},
+                {"status": status, "body": json.loads(raw)})
 
 
 async def check_tools(port):
@@ -112,18 +122,28 @@ async def check_tools(port):
 def main():
     if not __debug__:
         raise SystemExit("Run without Python's -O switch: these checks use assert.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--record-jobs", action="store_true",
+                        help="refresh the public comparison after both servers pass")
+    args = parser.parse_args()
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--no-deps", "--format-version", "1"], cwd=ROOT))
     subprocess.run(["cargo", "build", "--locked", "-p", "fastrust-conformance"], cwd=ROOT, check=True)
     binary = Path(metadata["target_directory"]) / "debug" / ("fastrust-conformance.exe" if os.name == "nt" else "fastrust-conformance")
     failures = []
+    jobs = {}
     with tempfile.TemporaryDirectory() as work:
         for name, cmd in [("rust", [binary]), ("python", [sys.executable, HERE/"reference.py"])]:
             with serve(cmd, Path(work)/name) as (port, spec):
                 for case in CASES:
                     want = case.python if name == "python" and case.python is not None else case.expected
                     try:
-                        probe(port, case, want)
+                        result = probe(port, case, want)
+                        if case.example:
+                            request, response = result
+                            pair = jobs.setdefault(case.example, {"request": request})
+                            assert name not in pair and request == pair["request"], case.example
+                            pair[name] = response
                     except (AssertionError, KeyError, TypeError, ValueError) as err:
                         failures.append(f"{name}: {case.name}: {err}")
                 try:
@@ -135,6 +155,15 @@ def main():
                 asyncio.run(check_tools(port))
     if failures:
         raise SystemExit("\n".join(failures))
+    examples = HERE / "print-jobs.json"
+    workspace_version = next(pkg["version"] for pkg in metadata["packages"]
+                             if pkg["name"] == "fastrust-conformance")
+    recorded = {"fastapi": version("fastapi"), "fastrust": workspace_version, "jobs": jobs}
+    snapshot = json.dumps(recorded, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    if args.record_jobs:
+        examples.write_text(snapshot)
+    elif examples.read_text() != snapshot:
+        raise SystemExit("Public responses changed. Run conformance/run.py --record-jobs and review the diff.")
     differences = sum(case.python is not None for case in CASES)
     print(f"PASS: {len(CASES)} HTTP cases per server ({differences} explicit policy differences), "
           "both OpenAPI contracts and MCP tool calls verified.")

@@ -1,0 +1,114 @@
+{%- set cases = {
+  "quoted": ('String "5"', 'Do the quotes around “5” matter?', 'Pydantic turns "5" into an integer in this FastAPI handler. The Rust handler expects a JSON number and rejects the string. Try the same order without the quotes.'),
+  "number": ('Number 5', 'What if I send the number 5?', 'Both servers create the print job. The receipt contains the title and the total number of copies. The internal note stays in the print shop.'),
+  "limit": ('101 copies', 'Which sheet is out of range?', 'The order has two sheets. The second asks for 101 copies and the maximum is 100. Both servers point to the same field, even though their error bodies differ.'),
+  "array": ('Array [3]', 'Can I send a sheet as an array?', 'A sheet needs a copies field. Both servers reject a list containing 3 and point to the first sheet. The error belongs to the whole sheet, before either server can read a field.'),
+  "content-type": ('Plain text', 'What if JSON arrives as plain text?', 'FastAPI passes the text to model validation and returns 422. FastRust checks the media type first and returns 415. Neither server creates a print job.')
+} -%}
+{%- set title, summary = cases[name][1:] -%}
+{%- set site = "https://pclemente.github.io/fastrust-api/" -%}
+{%- set url = site ~ "compare/" ~ ("" if name == "quoted" else name ~ ".html") -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ title }} · FastAPI and FastRust API</title>
+  <meta name="description" content="{{ summary }}">
+  <link rel="canonical" href="{{ url }}">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="{{ title }} · FastAPI and FastRust API">
+  <meta property="og:description" content="{{ summary }}">
+  <meta property="og:url" content="{{ url }}">
+  <meta property="og:image" content="{{ site }}{{ 'quoted-count' if name == 'quoted' else 'social-card' }}.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ title }} {{ summary }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="../home.css">
+  <style>
+    .brand { color: var(--ink); text-decoration: none; font-weight: 700 }
+    .intro { margin: 2rem 0 1.5rem }
+    h1 { font-size: clamp(2.1rem, 5vw, 3.4rem); max-width: none; margin: .6rem 0 }
+    .intro p { max-width: 80ch; margin: .75rem 0 }
+    .cases { justify-content: flex-start; gap: .45rem; font: 600 .87rem/1.35 var(--mono) }
+    .cases a { border: 1px solid var(--line); padding: .57rem .8rem; border-radius: .35rem }
+    .cases [aria-current] { color: white; background: var(--green); border-color: var(--green) }
+    .request { margin: 1rem 0; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: .55rem }
+    .bar { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .55rem; font: .87rem/1.5 var(--mono) }
+    h2 { margin: 0; font-size: 1.12rem; letter-spacing: -.02em; font-family: system-ui, sans-serif }
+    h2 small { font: .84rem var(--mono) }
+    .request h2 { font: 600 1rem var(--mono); color: var(--green) }
+    pre { margin: .75rem 0 0; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .87rem; line-height: 1.5 }
+    .request pre { color: var(--ink); background: none; font-size: .94rem }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start }
+    .reply { min-width: 0; background: var(--ink); color: var(--paper); border-radius: .55rem; padding: 1.1rem 1.25rem }
+    .reply .bar { padding-bottom: .75rem; border-bottom: 1px solid #455157 }
+    .reply strong { color: #a4e2ca }
+    .reply .error { color: #ffb58e }
+    .tips { max-width: 78ch; margin: 1.65rem 0 2rem }
+    .tips p { margin: .8rem 0 }
+    .source { font-size: .89rem; color: #455157 }
+    @media (max-width: 43rem) {
+      .pair { grid-template-columns: 1fr }
+      .cases a { padding: .56rem .66rem }
+      .request, .reply { padding: 1rem }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <a href="../" class="brand"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="m3 3 10 9-10 9m12 0h14"/></svg>FastRust API</a>
+  <nav aria-label="Main">
+    <a href="../guide/port-one-endpoint/">Port an endpoint</a>
+    <a href="https://github.com/pclemente/fastrust-api/tree/main/conformance">Run the tests ↗</a>
+  </nav>
+</header>
+<main>
+  <section class="intro">
+    <span class="kicker">FastAPI → Rust · Print shop</span>
+    <h1>{{ title }}</h1>
+    <p>{{ summary }}</p>
+  </section>
+  <nav class="cases" aria-label="Choose a request">
+    {% for key, item in cases.items() %}
+    <a href="{{ './' if key == 'quoted' else key ~ '.html' }}"{% if key == name %} aria-current="page"{% endif %}>{{ item[0] }}</a>
+    {% endfor %}
+  </nav>
+  <section class="request" aria-label="Request">
+    <div class="bar"><h2>POST /v1/jobs</h2><span>Content-Type: {{ job.request.content_type }}</span></div>
+    <pre><code>{{ job.request.body }}</code></pre>
+  </section>
+  <div class="pair">
+    {% for framework, version, reply in [('FastAPI',fastapi,job.python), ('FastRust API',fastrust,job.rust)] %}
+    <section class="reply" aria-label="{{ framework }} response">
+      <div class="bar">
+        <h2>{{ framework }} <small>{{ version }}</small></h2>
+        <strong{% if reply.status >= 400 %} class="error"{% endif %}>{{ reply.status }} {{ status(reply.status).phrase }}</strong>
+      </div>
+      <pre><code>{{ reply.body | tojson(indent=2) }}</code></pre>
+    </section>
+    {% endfor %}
+  </div>
+  <section class="tips">
+    <h2>Before you switch servers</h2>
+    {% if name == 'quoted' %}
+    <p>Try the <a href="number.html">same request without the quotes</a>. If you have clients you can’t change, use the <a href="../guide/validation/#port-a-field-that-accepted-flexible-booleans-or-integers">integer adapter</a> on <code>copies</code> and keep the range check. Other fields stay strict.</p>
+    {% elif name == 'number' %}
+    <p>Check a real request from your client. Some form libraries <a href="./">send the number as a string</a>. Test that spelling separately before switching traffic.</p>
+    {% elif name == 'limit' %}
+    <p>Use <code>detail[0].loc</code> to highlight the right form field. The number <code>1</code> is a zero-based index into <code>sheets</code>. FastRust leaves the submitted value out of this error.</p>
+    {% elif name == 'array' %}
+    <p>Send <code>{"copies": 3}</code> for each sheet. The <a href="../guide/port-one-endpoint/#what-happens-if-a-client-sends-an-array">migration guide</a> explains why a Rust struct can otherwise accept an array by position.</p>
+    {% elif name == 'content-type' %}
+    <p>Set <code>Content-Type: application/json</code> and include the required fields. Changing the header alone still leaves an empty object. See a <a href="number.html">complete request</a>.</p>
+    {% endif %}
+    <p class="source">Recorded from the <a href="https://github.com/pclemente/fastrust-api/blob/main/conformance/reference.py">Python</a> and <a href="https://github.com/pclemente/fastrust-api/blob/main/conformance/src/main.rs">Rust</a> servers. The comparison suite checks each status and JSON body. This page formats the JSON for reading.</p>
+  </section>
+</main>
+<footer>
+  <a href="../guide/compatibility/">FastAPI compatibility guide</a>
+  <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Share a request from your port →</a>
+</footer>
+</body>
+</html>

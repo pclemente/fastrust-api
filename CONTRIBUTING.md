@@ -26,8 +26,9 @@ python3 -m venv /tmp/fastrust-manual
 /tmp/fastrust-manual/bin/python scripts/test-manual.py _site --serve 8080
 ```
 
-Open `http://127.0.0.1:8080/fastrust-api/guide/`. The published site includes the searchable
-manual, Rust API reference, sample HTTP reference and downloadable contract.
+Open `http://127.0.0.1:8080/fastrust-api/guide/` for the manual and
+`http://127.0.0.1:8080/fastrust-api/compare/` for the side-by-side responses.
+The site also includes the Rust API reference, sample HTTP reference and downloadable contract.
 [Verification guide](docs/verification.md).
 
 ## Choosing a release version
@@ -44,7 +45,9 @@ platform and architecture names only to identify files within that release.
 | A breaking change to a public Rust interface, CLI behavior, or wire contract | Before 1.0, bump the minor version and include migration notes. From 1.0 onward, bump the major version. |
 
 For a release, update the workspace version, the framework's macro dependency,
-both Cargo lockfiles and the Git tags in the install instructions. Leave the
+both Cargo lockfiles and the Git tags in the install instructions. Refresh
+[the recorded print jobs](conformance/README.md#the-public-comparison) against
+both servers and review the version numbers and responses. Leave the
 starter's OpenAPI `info.version` alone unless its own API changes. Once CI passes
 on the release commit, create a new annotated `vX.Y.Z` tag there and publish a
 GitHub release with the starter's `docs/openapi.json`. Publishing starts the

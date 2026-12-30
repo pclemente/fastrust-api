@@ -144,11 +144,17 @@ fails on the field. The last fails on the body because the model expects an
 object. [Run all three requests](docs/port-one-endpoint.md), then replay a
 success and a rejection from your own application.
 
-The [comparison suite](conformance/README.md) sends 54 HTTP cases to FastRust
+**[Compare five requests in your browser](https://pclemente.github.io/fastrust-api/compare/).**
+Switch from **String "5"** to **Number 5** to see how a pair of quotes
+changes the result. You can read both replies without installing either framework.
+
+The [comparison suite](conformance/README.md) sends 55 HTTP cases to FastRust
 and FastAPI 0.170.4, checks the two OpenAPI documents and connects an MCP
-client to each server. Two cases deliberately expect different results.
-A numeric string in a JSON integer field is one. Sending JSON as `text/plain`
-is the other.
+client to each server. Two cases expect different HTTP status codes. One
+sends a numeric string in a JSON integer field. The other sends JSON as
+`text/plain`. Even when both servers return 422, the JSON can differ. For
+[101 copies](https://pclemente.github.io/fastrust-api/compare/limit.html),
+both identify the same field, but only FastAPI includes its value in the error.
 
 If you try a port, [tell me how that endpoint went](https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml). A route that worked unchanged is useful to hear about, too. The method, an example request and what your client received are enough.
 

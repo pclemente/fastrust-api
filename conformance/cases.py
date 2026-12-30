@@ -25,6 +25,7 @@ class Case:
     raw: str | None = None
     headers: dict = field(default_factory=dict)
     python: Expect | None = None    # Explicit migration difference, never a skipped test.
+    example: str | None = None     # Public print job shown on the comparison page.
 
 
 def invalid(*loc):
@@ -64,16 +65,18 @@ CASES = [
     Case("path type", "GET", "/v1/presses/not-a-number", invalid("path", "id"), headers=trace),
     Case("query bound", "GET", "/v1/presses/2?limit=101", invalid("query", "limit"), headers=trace),
     Case("public output excludes private input", "POST", "/v1/jobs", Expect(201, receipt), body=job),
+    Case("integer count", "POST", "/v1/jobs", Expect(201, receipt),
+         body={**job, "sheets": [{"copies": 5}]}, example="number"),
     Case("aliased key required", "POST", "/v1/jobs", invalid("body", "displayName"), body={"sheets": []}),
     Case("unknown input is forbidden", "POST", "/v1/jobs", invalid("body", "unexpected"), body={**job, "unexpected": 1}),
     Case("nested vector bounds", "POST", "/v1/jobs", invalid("body", "sheets", 1, "copies"),
-         body={**job, "sheets": [{"copies": 7}, {"copies": 101}]}),
+         body={**job, "sheets": [{"copies": 7}, {"copies": 101}]}, example="limit"),
     Case("nested field required", "POST", "/v1/jobs", invalid("body", "sheets", 0, "copies"),
          body={**job, "sheets": [{}]}),
     Case("positional job", "POST", "/v1/jobs", invalid("body"),
          body=["Issue 4", [{"copies": 3}], None]),
     Case("positional sheet", "POST", "/v1/jobs", invalid("body", "sheets", 0),
-         body={**job, "sheets": [[3]]}),
+         body={**job, "sheets": [[3]]}, example="array"),
     Case("malformed JSON", "POST", "/v1/jobs", Expect(422), raw='{"unfinished":', headers={"Content-Type": "application/json"}),
     Case("PATCH: absent", "PATCH", "/v1/jobs/7", Expect(200, "old name"), body={}),
     Case("PATCH: null", "PATCH", "/v1/jobs/7", Expect(200, None), body={"name": None}),
@@ -122,7 +125,7 @@ CASES = [
     # application migration decisions: choose strict Pydantic types, or add an
     # explicit Rust compatibility deserializer/media-type policy at the boundary.
     Case("numeric string coercion differs", "POST", "/v1/jobs", invalid("body", "sheets", 0, "copies"),
-         body={**job, "sheets": [{"copies": "5"}]}, python=Expect(201, receipt)),
+         body={**job, "sheets": [{"copies": "5"}]}, python=Expect(201, receipt), example="quoted"),
     Case("wrong media type differs", "POST", "/v1/jobs", Expect(415),
-         raw="{}", headers={"Content-Type": "text/plain"}, python=invalid("body")),
+         raw="{}", headers={"Content-Type": "text/plain"}, python=invalid("body"), example="content-type"),
 ]

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>FastAPI accepts the quoted count. The FastRust integer field rejects it.</title>
+  <rect width="1200" height="630" fill="#182329"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#fbf9f3">
+    <path d="m72 62 17 14-17 14m22 0h21" stroke="#ffb58e" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="133" y="87" font-size="33" font-weight="bold" letter-spacing="-1">FastRust API</text>
+    <text x="1128" y="85" text-anchor="end" font-family="Menlo, monospace" font-size="26" fill="#c7d4d1">POST /v1/jobs</text>
+    <path d="M72 125h1056" stroke="#48545a" stroke-width="2"/>
+    <text x="600" y="225" text-anchor="middle" font-size="72" font-weight="bold" letter-spacing="-3">Do the quotes around <tspan fill="#ffb58e">“5”</tspan> matter?</text>
+    <text x="600" y="321" text-anchor="middle" font-family="Menlo, monospace" font-size="43">sheets[0].copies = <tspan fill="#ffb58e">"5"</tspan></text>
+    <path d="M600 356v36H318v40m282-40h282v40" fill="none" stroke="#80908f" stroke-width="3"/>
+    <circle cx="318" cy="432" r="7" fill="#a4e2ca"/>
+    <circle cx="882" cy="432" r="7" fill="#ffb58e"/>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="318" y="492" font-size="36">FastAPI</text>
+      <text x="882" y="492" font-size="36">FastRust API</text>
+      <text x="318" y="550" font-size="42" fill="#a4e2ca">201 Created</text>
+      <text x="882" y="550" font-size="42" fill="#ffb58e">422 Unprocessable Entity</text>
+    </g>
+  </g>
+</svg>

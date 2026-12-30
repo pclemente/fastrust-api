@@ -12,6 +12,19 @@ python3 -m venv /tmp/fastrust-conformance
 
 When updating a migration, change the input and expected output in one place. Each scenario asserts the specified status and, where relevant, the full JSON value, authentication challenge, empty body, redirect destination, or validation error location. Redirects are inspected before following them. The runner also reads each live `/openapi.json` and [checks its client-facing contract](contract.py): operation IDs, tags, parameter sources and defaults, bounds, aliased fields, nested schemas, required fields, request and response media types, response codes, and security schemes. It resolves references using each document's own component names.
 
+## The public comparison
+
+[Compare five print jobs](https://pclemente.github.io/fastrust-api/compare/) without starting either server.
+The cases marked `example` in [cases.py](cases.py) supply the request body and media type.
+After checking the whole suite, the runner compares both servers’ status codes
+and JSON values with [the recording](print-jobs.json). The site formats the
+responses for display, so whitespace and key order can differ.
+
+When you bump a version or intentionally change a response, run
+`/tmp/fastrust-conformance/bin/python conformance/run.py --record-jobs`
+with the pinned dependencies. Review the diff and the explanations in
+[the page template](../site/compare.html) together. Keep the examples synthetic.
+
 ## Decisions demonstrated by these routes
 
 | Upstream pattern | Tested migration |
@@ -34,7 +47,7 @@ When updating a migration, change the input and expected output in one place. Ea
 
 Tokio cannot forcibly stop a synchronous function already running in the blocking pool when a client disconnects. Bound expensive work or move long jobs to a queue. A panic from a synchronous handler yields a generic 500; [the runtime test](../crates/fastrust/tests/sync_handlers.rs) covers that boundary, typed rejections, and the next request after a panic.
 
-Two cases deliberately assert **different** outcomes. Pydantic's ordinary integer field accepts a numeric string here; Serde requires a number. Sending a JSON endpoint `text/plain` receives 422 from the pinned FastAPI app and 415 from FastRust API. Callers that depend on either policy should make it explicit before cutover.
+Two cases expect **different HTTP status codes**. For the quoted count, the FastAPI handler returns 201 and the Rust handler returns 422. For a request with `text/plain`, the FastAPI handler returns 422 and the Rust handler returns 415. A shared status can still hide a difference in the response. For example, when a sheet asks for 101 copies, both servers return 422 and identify the field, but only FastAPI returns the rejected value.
 
 These are executable checks for the selected contracts, not a claim of compatibility across the entire FastAPI API surface. They do not require identical prose for validation errors, identical schema component names, or identical framework-generated headers.
 

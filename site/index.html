@@ -34,7 +34,7 @@
       <p>Write a handler, put the rules on the request type and open <code>/docs</code> to try it. FastRust builds on axum and generates OpenAPI 3.1 from your Rust types.</p>
       <div class="actions">
         <a class="primary" href="guide/tutorial/first-steps/">Build your first endpoint →</a>
-        <a href="guide/port-one-endpoint/">Port a FastAPI route</a>
+        <a href="compare/">Compare FastAPI responses</a>
       </div>
     </div>
     <aside class="demo" aria-label="Print shop example">
@@ -93,7 +93,7 @@ cargo dev</code></pre>
     <div>
       <span class="kicker">Moving an API to Rust</span>
       <h2>Will my client still work?</h2>
-      <p>The <a href="https://github.com/pclemente/fastrust-api/tree/main/conformance">comparison suite</a> sends the same requests to both servers. See what happens to a numeric string, a missing field or a request with the wrong content type.</p>
+      <p>Does your client send <code>5</code> or <code>"5"</code>? <a href="compare/">See the two replies side by side</a>, then <a href="guide/port-one-endpoint/">port one FastAPI route</a> and try the same exercise with your own client.</p>
       <a href="https://github.com/pclemente/fastrust-api/issues/new?template=endpoint-port.yml">Tell me how your port went →</a>
     </div>
     <ul class="topics">

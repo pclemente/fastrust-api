@@ -23,12 +23,15 @@ class Links(HTMLParser):
             self.ids.add(attrs["id"])
         if tag == "meta":
             self.meta[attrs.get("name") or attrs.get("property")] = attrs.get("content")
+            if attrs.get("property") == "og:image" and attrs.get("content"):
+                self.targets.append(attrs["content"])
         if tag in {"a","link","script","img","source"}:
             link = attrs.get("href") or attrs.get("src")
             if link: self.targets.append(link)
 
 def check_files(site):
-    pages = [site / "index.html", site / "reference.html", *sorted((site / "guide").rglob("*.html"))]
+    pages = [site / "index.html", site / "reference.html",
+             *sorted((site / "guide").rglob("*.html")), *sorted((site / "compare").glob("*.html"))]
     cache = {}
     def read(page):
         if page not in cache:
@@ -40,7 +43,7 @@ def check_files(site):
     descriptions = {}
     for page in pages:
         url = BASE + page.relative_to(site).as_posix()
-        if page.name == "index.html":
+        if page.name == "index.html" or page.parent == site / "compare":
             meta = read(page).meta
             description = meta.get("description")
             if not description or not meta.get("og:description"):
@@ -53,6 +56,8 @@ def check_files(site):
                 errors.append(f"{page}: sharing preview differs from the guide description")
             if meta.get("og:url") != url.removesuffix("index.html"):
                 errors.append(f"{page}: incorrect share URL")
+            if not meta.get("og:image"):
+                errors.append(f"{page}: missing preview image")
         for raw in read(page).targets:
             target = urlsplit(urljoin(url,raw))
             if target.netloc != "pclemente.github.io": continue
@@ -81,6 +86,29 @@ class LocalSite(SimpleHTTPRequestHandler):
             return str(Path(self.directory)/"no-such-mount")
         return super().translate_path("/"+parsed.path[len(prefix):])
 
+def check_comparison(page):
+    records = Path(__file__).resolve().parents[1] / "conformance/print-jobs.json"
+    snapshot = json.loads(records.read_text())
+    jobs = snapshot["jobs"]
+    page.get_by_role("link", name="Compare FastAPI responses").click()
+    assert page.url.endswith("/compare/")
+    assert page.locator(".cases a").count() == len(jobs)
+    for name, job in jobs.items():
+        href = "./" if name == "quoted" else name + ".html"
+        link = page.locator(f'.cases a[href="{href}"]')
+        link.click()
+        assert link.get_attribute("aria-current") == "page"
+        assert page.locator(".request code").text_content() == job["request"]["body"]
+        assert job["request"]["content_type"] in page.locator(".request").inner_text()
+        for label, key, version in [("FastAPI", "python", snapshot["fastapi"]),
+                                    ("FastRust API", "rust", snapshot["fastrust"])]:
+            reply = page.get_by_role("region", name=label + " response", exact=True)
+            assert reply.locator("small").inner_text() == version
+            assert reply.locator("strong").inner_text().split()[0] == str(job[key]["status"])
+            assert json.loads(reply.locator("code").text_content()) == job[key]["body"]
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
 def check_browser(site):
     from playwright.sync_api import sync_playwright
     with ThreadingHTTPServer(("127.0.0.1",0),partial(LocalSite,directory=str(site))) as server, sync_playwright() as p:
@@ -92,6 +120,8 @@ def check_browser(site):
             page=browser.new_page(viewport={"width":1280,"height":850})
             # The manual, search index and sample reference work without external assets.
             page.route("**/*",lambda r: r.continue_() if r.request.url.startswith((origin+"/","data:","blob:")) else r.abort())
+            page.goto(home)
+            check_comparison(page)
             page.goto(home)
             page.get_by_role("link", name="development server").click()
             page.get_by_role("heading", name="FastRust CLI").wait_for()
@@ -125,6 +155,8 @@ def check_browser(site):
             page.locator('[id="method.route"]').wait_for()
             mobile=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
             mobile.goto(home)
+            check_comparison(mobile)
+            mobile.goto(home)
             mobile.get_by_text("MCP tool", exact=True).tap()
             assert mobile.get_by_text("structuredContent", exact=True).is_visible()
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
@@ -134,7 +166,7 @@ def check_browser(site):
             mobile.locator('.md-nav--primary').get_by_role("link",name="Model a request",exact=True).first.click()
             mobile.get_by_role("heading",name="Model a request",exact=False).wait_for()
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            print("Browser passed: tutorial, offline search, sample API, Rust reference and mobile navigation.")
+            print("Browser passed: five request comparisons, tutorial, offline search, sample API, Rust reference and mobile navigation.")
         finally:
             browser.close()
             server.shutdown()

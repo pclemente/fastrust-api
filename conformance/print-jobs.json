@@ -1,0 +1,179 @@
+{
+  "fastapi": "0.170.4",
+  "fastrust": "0.4.0",
+  "jobs": {
+    "array": {
+      "python": {
+        "body": {
+          "detail": [
+            {
+              "input": [
+                3
+              ],
+              "loc": [
+                "body",
+                "sheets",
+                0
+              ],
+              "msg": "Input should be a valid dictionary or object to extract fields from",
+              "type": "model_attributes_type"
+            }
+          ]
+        },
+        "status": 422
+      },
+      "request": {
+        "body": "{\"displayName\": \"Issue 4\", \"sheets\": [[3]], \"internal_note\": \"draft\"}",
+        "content_type": "application/json"
+      },
+      "rust": {
+        "body": {
+          "detail": [
+            {
+              "loc": [
+                "body",
+                "sheets",
+                0
+              ],
+              "msg": "Input should be a valid dictionary or object to extract fields from",
+              "type": "model_attributes_type"
+            }
+          ]
+        },
+        "status": 422
+      }
+    },
+    "content-type": {
+      "python": {
+        "body": {
+          "detail": [
+            {
+              "input": "{}",
+              "loc": [
+                "body"
+              ],
+              "msg": "Input should be a valid dictionary or object to extract fields from",
+              "type": "model_attributes_type"
+            }
+          ]
+        },
+        "status": 422
+      },
+      "request": {
+        "body": "{}",
+        "content_type": "text/plain"
+      },
+      "rust": {
+        "body": {
+          "detail": [
+            {
+              "loc": [
+                "body"
+              ],
+              "msg": "Unsupported request content type",
+              "type": "media_type"
+            }
+          ]
+        },
+        "status": 415
+      }
+    },
+    "limit": {
+      "python": {
+        "body": {
+          "detail": [
+            {
+              "ctx": {
+                "le": 100
+              },
+              "input": 101,
+              "loc": [
+                "body",
+                "sheets",
+                1,
+                "copies"
+              ],
+              "msg": "Input should be less than or equal to 100",
+              "type": "less_than_equal"
+            }
+          ]
+        },
+        "status": 422
+      },
+      "request": {
+        "body": "{\"displayName\": \"Issue 4\", \"sheets\": [{\"copies\": 7}, {\"copies\": 101}], \"internal_note\": \"draft\"}",
+        "content_type": "application/json"
+      },
+      "rust": {
+        "body": {
+          "detail": [
+            {
+              "ctx": {
+                "le": 100
+              },
+              "loc": [
+                "body",
+                "sheets",
+                1,
+                "copies"
+              ],
+              "msg": "Input should be less than or equal to 100",
+              "type": "less_than_equal"
+            }
+          ]
+        },
+        "status": 422
+      }
+    },
+    "number": {
+      "python": {
+        "body": {
+          "copies": 5,
+          "title": "Issue 4"
+        },
+        "status": 201
+      },
+      "request": {
+        "body": "{\"displayName\": \"Issue 4\", \"sheets\": [{\"copies\": 5}], \"internal_note\": \"draft\"}",
+        "content_type": "application/json"
+      },
+      "rust": {
+        "body": {
+          "copies": 5,
+          "title": "Issue 4"
+        },
+        "status": 201
+      }
+    },
+    "quoted": {
+      "python": {
+        "body": {
+          "copies": 5,
+          "title": "Issue 4"
+        },
+        "status": 201
+      },
+      "request": {
+        "body": "{\"displayName\": \"Issue 4\", \"sheets\": [{\"copies\": \"5\"}], \"internal_note\": \"draft\"}",
+        "content_type": "application/json"
+      },
+      "rust": {
+        "body": {
+          "detail": [
+            {
+              "loc": [
+                "body",
+                "sheets",
+                0,
+                "copies"
+              ],
+              "msg": "Input should be a valid integer",
+              "type": "int_type"
+            }
+          ]
+        },
+        "status": 422
+      }
+    }
+  }
+}

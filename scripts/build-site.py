@@ -4,6 +4,8 @@ Install docs-site/requirements.txt, then run: python scripts/build-site.py _site
 """
 import argparse
 import gzip
+from http import HTTPStatus
+import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +13,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from jinja2 import Environment, StrictUndefined
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -33,6 +37,19 @@ def portable_links(text, source):
     # Code samples can contain Markdown syntax of their own.
     parts = re.split(r"(^```[^\n]*\n[\s\S]*?^```\s*$)", text, flags=re.M)
     return "".join(part if i % 2 else re.sub(r"\]\(([^\s()]+)\)", rewrite, part) for i, part in enumerate(parts))
+
+def build_comparison(out):
+    """Render each paired response at a URL that works without JavaScript."""
+    out.mkdir(exist_ok=True)
+    data = json.loads((ROOT / "conformance/print-jobs.json").read_text())
+    env = Environment(autoescape=True, undefined=StrictUndefined)
+    template = env.from_string((ROOT / "site/compare.html").read_text())
+    for name, job in data["jobs"].items():
+        filename = "index.html" if name == "quoted" else name + ".html"
+        page = template.render(name=name, job=job, fastapi=data["fastapi"],
+                               fastrust=data["fastrust"], status=HTTPStatus)
+        (out / filename).write_text(page)
+
 
 def build(out, rustdoc):
     out.mkdir(parents=True, exist_ok=True)
@@ -68,8 +85,10 @@ def build(out, rustdoc):
     shutil.copytree(rustdoc, out / "rust", dirs_exist_ok=True)
     for page in ("index.html", "reference.html", "home.css"):
         shutil.copyfile(ROOT / "site" / page, out / page)
+    build_comparison(out / "compare")
     shutil.copyfile(DOCS / "openapi.json", out / "openapi.json")
-    shutil.copyfile(DOCS / "media/social-card.png", out / "social-card.png")
+    for image in ("social-card.png", "quoted-count.png"):
+        shutil.copyfile(DOCS / "media" / image, out / image)
     assets = ROOT / "crates/fastrust/assets"
     (out / "redoc.js").write_bytes(gzip.decompress((assets / "redoc.standalone.js.gz").read_bytes()))
     shutil.copytree(assets / "licenses", out / "licenses", dirs_exist_ok=True)
