@@ -51,6 +51,23 @@ Plain extractors deserialize and type-check. Use a `Validated*` extractor to run
 
 For a search such as `GET /labels?name=ink`, use `Query<T>`. If you're migrating a GET handler that explicitly declares a FastAPI `Form()`, keep `Form<T>` and send `name=ink` in the body with `Content-Type: application/x-www-form-urlencoded`. Some HTTP clients, including browser Fetch, do not support GET bodies.
 
+### Preserve repeated values
+
+Send `GET /v1/presses/7?tags=ink&tags=&tags=ink` with `x-trace: front-desk`
+and no body to the [comparison servers](../conformance/README.md). Both
+return 200 with the following JSON.
+
+```json
+{"id":7,"limit":20,"tags":["ink","","ink"],"trace":"front-desk","theme":null}
+```
+
+The middle entry is an empty string. Leave out all three keys and you
+get an empty list instead. The [FastAPI handler](../conformance/reference.py)
+uses a Python list alias, supported for repeated inputs in
+[FastAPI 0.170.5](https://github.com/fastapi/fastapi/pull/17070).
+The [Rust handler](../conformance/src/main.rs) uses `type Tags = Vec<String>;`
+and `#[serde(default)]`. Both expose an optional array of strings in OpenAPI.
+
 ## A form with files
 
 Enable the `multipart` feature. Define the text fields as an ordinary model and declare file names on the same type.
@@ -114,7 +131,7 @@ Use `Uuid` for an identifier and `Url` for a URL. Invalid text produces a 422. F
 
 ## Accept a count or a label
 
-In the [comparison app](../conformance/src/main.rs), clients can request a count or use a label such as `all`. FastAPI 0.170.4 reads an individual `copies: int | str` query parameter in string mode. Supplying `?copies=1` selects the integer. Omitting it preserves the string default `"1"`.
+In the [comparison app](../conformance/src/main.rs), clients can request a count or use a label such as `all`. FastAPI 0.170.5 reads an individual `copies: int | str` query parameter in string mode. Supplying `?copies=1` selects the integer. Omitting it preserves the string default `"1"`.
 
 Use an untagged enum to make that choice explicit. Enable `model-types` and `coerce`. The app mounts this route under `/v1`.
 

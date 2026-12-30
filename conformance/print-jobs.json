@@ -1,5 +1,5 @@
 {
-  "fastapi": "0.170.4",
+  "fastapi": "0.170.5",
   "fastrust": "0.4.0",
   "jobs": {
     "array": {

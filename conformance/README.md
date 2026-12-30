@@ -1,6 +1,6 @@
 # Compare a migration on the wire
 
-The suite runs a small print service in [FastRust API](src/main.rs) and [FastAPI 0.170.4](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
+The suite runs a small print service in [FastRust API](src/main.rs) and [FastAPI 0.170.5](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
 
 From the repository root, using Rust from the workspace toolchain and Python 3.12:
 
@@ -36,7 +36,7 @@ with the pinned dependencies. Review the diff and the explanations in
 | Resetting a form | `POST /v1/reset` and `POST /v1/reset-if-empty` return 205 with a single `Content-Length: 0` even if the handler supplied a stale length. |
 | Strings in path and query parameters | `GET /v1/schedule/2024-01-01T10:11:12?copies=1` selects an integer. Omitting `copies` keeps the string default `"1"`. A bare date reports a validation error at `["path","when"]`. |
 | A request-scoped dependency | `GET /v1/dependency` reads `x-tenant` twice and confirms the value is shared. [Rust lifetime tests](../crates/fastrust/tests/dependency_lifetimes.rs) separately cover streaming, cancellation and concurrency. |
-| Repeated query parameters with headers and cookies | `/v1/presses/{id}` accepts two `tags` query keys, recognizes `x-trace` as a required header, and reads `theme` from a cookie. Rust's three named extractor models export the same parameter locations. |
+| Repeated query parameters with headers and cookies | `/v1/presses/{id}` preserves the order of `tags`, including duplicates and empty values. Both servers document an optional string array, the required `x-trace` header and the `theme` cookie. [Repeated values](../docs/validation.md#preserve-repeated-values). |
 | Public response model | `POST /v1/jobs` accepts a wire alias and input-only `internal_note`; both responses and both response schemas contain only `title` and `copies`. An invalid nested copies count identifies the same list index and field. |
 | Named request models | `POST /v1/jobs` rejects positional arrays for a job or a sheet. Both servers return 422 at `["body"]` or `["body","sheets",0]` respectively. |
 | Pydantic's `model_fields_set` for a partial update | `PATCH /v1/jobs/{id}` uses `PatchField<String>` in Rust. Missing keeps the example's previous name, null clears it, and a string replaces it. |

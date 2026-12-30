@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["fastapi==0.170.4", "pydantic==2.14.4", "httpx==0.28.1", "python-multipart==0.0.26"]
+# dependencies = ["fastapi==0.170.5", "pydantic==2.14.4", "httpx==0.28.1", "python-multipart==0.0.26"]
 # ///
 """Record FastAPI input handling for the Rust fixture replay in input_oracle.rs."""
 import asyncio
@@ -60,9 +60,13 @@ def invalid_output():
     return {"name": "secret", "quantity": 12}
 
 
+type Tags = list[str]
+type Attachments = list[UploadFile]
+
+
 class Label(BaseModel):
     title: str
-    tag: list[str] = []
+    tag: Tags = []
 
 
 @app.post("/labels")
@@ -72,7 +76,7 @@ def label(fields: Annotated[Label, Form()]):
 
 @app.post("/files")
 async def upload(title: Annotated[str, Form()], cover: Annotated[UploadFile, File()],
-                 attachments: Annotated[list[UploadFile] | None, File()] = None):
+                 attachments: Annotated[Attachments | None, File()] = None):
     return [title, cover.filename, len(await cover.read()), [f.filename for f in attachments or []]]
 
 

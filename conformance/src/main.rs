@@ -16,13 +16,15 @@ fn default_limit() -> u32 {
     20
 }
 
+type Tags = Vec<String>;
+
 #[derive(Deserialize, JsonSchema, Validate)]
 struct Filters {
     #[serde(default = "default_limit")]
     #[validate(range(min = 1, max = 100))]
     limit: u32,
     #[serde(default)]
-    tags: Vec<String>,
+    tags: Tags,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -40,7 +42,7 @@ struct Preferences {
 struct Lookup {
     id: u32,
     limit: u32,
-    tags: Vec<String>,
+    tags: Tags,
     trace: String,
     theme: Option<String>,
 }

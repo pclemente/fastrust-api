@@ -148,8 +148,8 @@ success and a rejection from your own application.
 Switch from **String "5"** to **Number 5** to see how a pair of quotes
 changes the result. You can read both replies without installing either framework.
 
-The [comparison suite](conformance/README.md) sends 55 HTTP cases to FastRust
-and FastAPI 0.170.4, checks the two OpenAPI documents and connects an MCP
+The [comparison suite](conformance/README.md) sends 56 HTTP cases to FastRust
+and FastAPI 0.170.5, checks the two OpenAPI documents and connects an MCP
 client to each server. Two cases expect different HTTP status codes. One
 sends a numeric string in a JSON integer field. The other sends JSON as
 `text/plain`. Even when both servers return 422, the JSON can differ. For

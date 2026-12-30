@@ -83,7 +83,10 @@ def check(doc, server):
     assert not params["cookie", "theme"].get("required", False)
     limit = params["query", "limit"]["schema"]
     assert (limit["minimum"], limit["maximum"], limit["default"]) == (1, 100, 20)
-    assert params["query", "tags"]["schema"]["items"]["type"] == "string"
+    tags = params["query", "tags"]
+    tag_list = resolve(doc, tags["schema"])
+    assert not tags.get("required", False) and tags["schema"]["default"] == []
+    assert tag_list["type"] == "array" and tag_list["items"]["type"] == "string"
 
     create = op("/jobs", "post")
     assert "422" in create["responses"]

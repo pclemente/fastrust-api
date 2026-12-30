@@ -62,10 +62,13 @@ async def get_stock(item: str) -> Stock:
     return Stock(available=5 if item == "paper" else 0)
 
 
+type Tags = list[str]
+
+
 class Lookup(BaseModel):
     id: int
     limit: int
-    tags: list[str]
+    tags: Tags
     trace: str
     theme: str | None
 
@@ -73,7 +76,7 @@ class Lookup(BaseModel):
 @router.get("/presses/{id}", operation_id="lookup")
 async def lookup(id: Identifier, x_trace: Annotated[str, Header()],
                  limit: Annotated[int, Query(ge=1, le=100)] = 20,
-                 tags: Annotated[list[str], Query()] = [],
+                 tags: Annotated[Tags, Query()] = [],
                  theme: Annotated[str | None, Cookie()] = None) -> Lookup:
     return Lookup(id=id, limit=limit, tags=tags, trace=x_trace, theme=theme)
 
