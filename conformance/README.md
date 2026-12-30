@@ -1,6 +1,6 @@
 # Compare a migration on the wire
 
-The suite runs a small print service in [FastRust API](src/main.rs) and [FastAPI 0.170.3](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
+The suite runs a small print service in [FastRust API](src/main.rs) and [FastAPI 0.170.4](reference.py). The runner builds the Rust binary, opens two loopback listeners on OS-assigned ports, and sends the same [HTTP cases](cases.py) to each. No cloud account, database, fixture server or external HTTP endpoint is needed.
 
 From the repository root, using Rust from the workspace toolchain and Python 3.12:
 

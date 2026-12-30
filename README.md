@@ -144,8 +144,8 @@ fails on the field. The last fails on the body because the model expects an
 object. [Run all three requests](docs/port-one-endpoint.md), then replay a
 success and a rejection from your own application.
 
-The [comparison suite](conformance/README.md) sends 53 HTTP cases to FastRust
-and FastAPI 0.170.3, checks the two OpenAPI documents and connects an MCP
+The [comparison suite](conformance/README.md) sends 54 HTTP cases to FastRust
+and FastAPI 0.170.4, checks the two OpenAPI documents and connects an MCP
 client to each server. Two cases deliberately expect different results.
 A numeric string in a JSON integer field is one. Sending JSON as `text/plain`
 is the other.

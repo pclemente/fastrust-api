@@ -153,7 +153,7 @@ async def tenant(x_tenant: Annotated[str, Header()]):
     yield {"value": x_tenant}
 
 
-TenantGuard = Annotated[dict, Depends(tenant, max_concurrency=1)]
+type TenantGuard = Annotated[dict, Depends(tenant, max_concurrency=1)]
 
 
 class TenantCheck(BaseModel):
@@ -162,7 +162,7 @@ class TenantCheck(BaseModel):
 
 
 @router.get("/dependency", operation_id="dependency")
-async def dependency(a: TenantGuard, b: TenantGuard) -> TenantCheck:
+async def dependency(a: Annotated[TenantGuard, "Current tenant"], b: TenantGuard) -> TenantCheck:
     return TenantCheck(value=a["value"], same=a is b)
 
 

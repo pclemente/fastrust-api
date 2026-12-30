@@ -99,6 +99,8 @@ CASES = [
     Case("strict datetime rejects bare date", "GET", "/v1/schedule/2024-01-01", invalid("path", "when")),
     Case("repeated dependency shares one resource", "GET", "/v1/dependency",
          Expect(200, {"value": "blue", "same": True}), headers={"x-tenant": "blue"}),
+    Case("wrapped dependency alias ignores a query value", "GET", "/v1/dependency?a=red",
+         Expect(200, {"value": "blue", "same": True}), headers={"x-tenant": "blue"}),
     Case("dependency requires tenant", "GET", "/v1/dependency", invalid("header", "x-tenant")),
     Case("form decoding", "POST", "/v1/labels", Expect(200, {"name": "café label"}), raw="name=caf%C3%A9+label", headers=form),
     Case("form length bound", "POST", "/v1/labels", invalid("body", "name"), raw="name=" + "x" * 31, headers=form),

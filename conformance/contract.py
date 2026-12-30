@@ -108,7 +108,9 @@ def check(doc, server):
     assert (scheme["type"], scheme["scheme"]) == ("http", "basic")
     worker = op("/worker/{id}", "get")["responses"]["200"]["content"]["application/json"]["schema"]
     assert [item["type"] for item in worker["prefixItems"]] == ["integer", "boolean"]
-    tenant, = op("/dependency", "get")["parameters"]
+    dependency = op("/dependency", "get")
+    assert "requestBody" not in dependency, dependency
+    tenant, = dependency["parameters"]
     assert (tenant["in"], tenant["name"], tenant["required"]) == ("header", "x-tenant", True)
     schedule = {p["name"]: p for p in op("/schedule/{when}", "get")["parameters"]}
     assert schedule["when"]["in"] == "path" and schedule["when"]["required"]

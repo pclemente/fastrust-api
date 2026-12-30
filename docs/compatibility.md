@@ -5,8 +5,8 @@ description: Check which FastAPI behaviours carry over to Rust, what needs an ex
 # FastAPI migration: what carries over?
 
 FastRust API takes its design cues from [FastAPI](https://github.com/fastapi/fastapi).
-This inventory follows the FastAPI 0.170.3 [tutorial](https://github.com/fastapi/fastapi/tree/0.170.3/docs/en/docs/tutorial)
-and [advanced guide](https://github.com/fastapi/fastapi/tree/0.170.3/docs/en/docs/advanced).
+This inventory follows the FastAPI 0.170.4 [tutorial](https://github.com/fastapi/fastapi/tree/0.170.4/docs/en/docs/tutorial)
+and [advanced guide](https://github.com/fastapi/fastapi/tree/0.170.4/docs/en/docs/advanced).
 It describes the HTTP behavior and development workflow you can reproduce in
 Rust. Python code, third-party FastAPI extensions, and Pydantic models do not
 run unchanged. The [chapter-by-chapter feature index](feature-index.md) covers 109 upstream topics in the audited directories. The [conformance suite](../conformance/README.md) describes which HTTP behaviors are compared against a live FastAPI server.

@@ -80,6 +80,19 @@ The cache lasts for one request. To replace a lookup in a test, add
 Every `Depends<T>` lookup for that type then uses the replacement, including
 nested lookups. Plain extractors and `RequestScoped<T>` keep their own behavior.
 
+### Port a dependency alias
+
+Send `GET /v1/dependency?a=red` with the header `x-tenant: blue` and no
+body to the [comparison service](../conformance/README.md). Both servers
+return 200 with `{"value":"blue","same":true}`. The two arguments share one
+lookup. Only the header appears in OpenAPI.
+
+In [FastAPI 0.170.4](https://github.com/fastapi/fastapi/pull/17068), wrapping
+a dependency alias in another `Annotated` preserves the dependency. In Rust
+the alias `type TenantGuard = RequestScoped<Header<Tenant>>;` keeps the
+source and lifetime explicit. The names of the handler arguments have no
+effect on which header the client sends.
+
 ## Keep a resource until the response body finishes
 
 A download handler can return before the server has read the first chunk.
