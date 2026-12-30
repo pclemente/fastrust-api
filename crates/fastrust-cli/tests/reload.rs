@@ -137,11 +137,15 @@ fn an_edit_during_the_first_build_triggers_a_second_build() -> io::Result<()> {
     fs::write(
         root.join("build.rs"),
         r#"
+use std::io::Write;
+
 fn main() {
     println!("cargo::rerun-if-changed=value.html");
     let value = std::fs::read_to_string("value.html").unwrap();
     println!("cargo::rustc-env=VALUE={value}");
-    std::fs::write("build-started", "").unwrap();
+    let mut inputs = std::fs::OpenOptions::new()
+        .create(true).append(true).open("inputs.log").unwrap();
+    writeln!(inputs, "{value}").unwrap();
     while !std::path::Path::new("resume").exists() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
@@ -153,6 +157,7 @@ fn main() {
     )?;
     let log = root.join("watch.log");
     let started = root.join("started.log");
+    let inputs = root.join("inputs.log");
     let _watcher = Watcher(
         Command::new(env!("CARGO_BIN_EXE_fastrust"))
             .current_dir(root)
@@ -163,12 +168,15 @@ fn main() {
             .spawn()?,
     );
     wait_for(&log, "first build script reads its input", || {
-        root.join("build-started").is_file()
+        fs::read_to_string(&inputs).is_ok_and(|lines| lines == "first\n")
     });
     fs::write(root.join("value.html"), "edited")?;
     fs::write(root.join("resume"), "")?;
-    wait_for(&log, "later build uses the edit", || {
-        fs::read_to_string(&started).is_ok_and(|lines| lines.lines().eq(["first", "edited"]))
+    // A slow first process may be replaced before it prints anything.
+    // Check both compiler inputs and what the replacement actually ran.
+    wait_for(&log, "replacement runs the edited build", || {
+        fs::read_to_string(&started).is_ok_and(|lines| lines.lines().last() == Some("edited"))
     });
+    assert_eq!(fs::read_to_string(inputs)?, "first\nedited\n");
     Ok(())
 }
